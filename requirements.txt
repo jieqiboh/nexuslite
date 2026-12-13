@@ -1,0 +1,3 @@
+# Python fakes and tools
+websockets>=12
+openpyxl>=3.1

@@ -1,10 +1,39 @@
 {
   "instruments": [
-    { "ticker": "USSFVF1 TRSO Curncy", "field": "LAST_PRICE",    "value": 4.213 },
-    { "ticker": "USSFVF2 TRSO Curncy", "field": "LAST_PRICE",    "value": 4.305 },
-    { "ticker": "USSFVF1 TRSO Curncy", "field": "PX_YEST_CLOSE", "value": 4.190 },
-    { "ticker": "USSFVF2 TRSO Curncy", "field": "PX_YEST_CLOSE", "value": 4.288 },
-    { "ticker": "USSFVF1 TRSO Curncy", "field": "COUPON",        "value": 4.25 },
-    { "ticker": "USSFVF1 TRSO Curncy", "field": "MATURITY",      "value": "2031-12-15" }
+    {
+      "ticker": "USSFVF1 TRSO Curncy",
+      "field": "LAST_PRICE",
+      "value": 4.213
+    },
+    {
+      "ticker": "USSFVF2 TRSO Curncy",
+      "field": "LAST_PRICE",
+      "value": 4.305
+    },
+    {
+      "ticker": "USSFVF3 TRSO Curncy",
+      "field": "LAST_PRICE",
+      "value": 4.371
+    },
+    {
+      "ticker": "USSFVF1 TRSO Curncy",
+      "field": "PX_YEST_CLOSE",
+      "value": 4.19
+    },
+    {
+      "ticker": "USSFVF2 TRSO Curncy",
+      "field": "PX_YEST_CLOSE",
+      "value": 4.288
+    },
+    {
+      "ticker": "USSFVF1 TRSO Curncy",
+      "field": "COUPON",
+      "value": 4.25
+    },
+    {
+      "ticker": "USSFVF1 TRSO Curncy",
+      "field": "MATURITY",
+      "value": "2031-12-15"
+    }
   ]
 }

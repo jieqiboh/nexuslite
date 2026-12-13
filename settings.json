@@ -1,0 +1,12 @@
+{
+  "workbook_path": "rulebooks/toy_rules.xlsx",
+  "hub_url": "ws://127.0.0.1:9000/hub",
+  "publish_interval_secs": 5,
+  "lookup_backend": "terminal",
+  "http_url": "http://127.0.0.1:9100",
+  "data_path": "data/data.json",
+  "lookup_ttl_secs": 60,
+  "stale_after_secs": 10,
+  "lease_heartbeat_ms": 2000,
+  "lease_timeout_ms": 6000
+}
