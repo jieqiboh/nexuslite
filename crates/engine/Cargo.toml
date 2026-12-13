@@ -1,0 +1,20 @@
+[package]
+name = "engine"
+description = "nexuslite engine: market thread, subscriptions, cache, rules, publisher, hub client"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+feed = { path = "../feed" }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net"] }
+tokio-tungstenite = "0.26"
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+calamine = "0.32"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+tracing = "0.1"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["full", "test-util"] }
