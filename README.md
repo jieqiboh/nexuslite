@@ -1,50 +1,81 @@
 # nexuslite
 
-A small market-data relay that exercises the same patterns as a real trading desktop app, with every outside system replaced by a fake under my control. The build plan lives outside this repo.
+A small market-data relay in Rust that exercises the patterns of a real trading desktop app: a vendor C API behind a thin FFI layer on a dedicated thread, streaming subscriptions kept in sync with an Excel rulebook by diffing, a WebSocket hub client with reconnect recovery and freshness tracking, a single-publisher lease, remote commands, and a Tauri + React UI where Rust owns all state.
 
-## Status
+Every outside system is a fake under my control, each with failure switches, so the failure paths can be drilled and tested.
 
-| Step | What | State |
-|---|---|---|
-| 1 | Fake C feed + FFI wrapper; print ticks | done |
-| 2 | Market thread + channel into the value cache | next |
-| 3 | Fake hub + WebSocket client with reconnect | |
-| 4 | Rules struct + loader; publisher with placeholders and timed cycle | |
-| 5 | Diff-based subscription changes when the rulebook changes | |
-| 6 | Tauri UI and events | |
-| 7 | Single-publisher rule with lease | |
-| 8 | Stretch: remote commands, HTTP backend toggle | |
+![desktop app](docs/screenshot.png)
+
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): components, threads, one tick end to end (mermaid diagram)
+- [docs/DESIGN.md](docs/DESIGN.md): the design decisions and why
 
 ## Layout
 
 ```
-fakefeed/            C library standing in for a vendor terminal API
-  fakefeed.h           opaque session, async subscribe/request, next_event(timeout) pump
-  fakefeed.c           random-walk ticks, fixed lookups, failure switches
-crates/feed/         the only crate with `unsafe`
-  build.rs             compiles fakefeed.c with the `cc` crate (-Wall -Wextra -Werror)
-  src/ffi.rs           raw extern "C" declarations
-  src/lib.rs           safe Session, Event, Tick; copies and frees C buffers
-  src/error.rs         C return codes as a Rust enum
-  src/bin/print_ticks.rs   step 1 demo
-  tests/session.rs     behaviour tests, including the failure switches
-data/data.json       tickers and values (shared later with the fake HTTP service)
+fakefeed/                C library standing in for a vendor terminal API
+crates/feed/             the only crate with `unsafe`: safe Session over fakefeed
+crates/engine/           market thread, subscription manager, cache, rules, lookups,
+                         hub client, publisher + lease, remote commands
+crates/cli/              `nexuslite`: headless runner that prints a status table
+apps/desktop/            Tauri v2 app (src-tauri/) + React/TypeScript UI (src/)
+fakes/fakehub.py         WebSocket JSON hub, last value per topic (Python)
+fakes/fakehttp.py        snapshot-only reference data service (Python, stdlib)
+tools/make_rulebooks.py  generates the example rulebooks
+rulebooks/               toy_rules.xlsx, toy_rules_v2.xlsx (one row added, one removed), toy_rules_bad.xlsx
+data/data.json           tickers and values shared by the fake terminal and fake HTTP service
+settings.json            the only settings saved between runs
 ```
 
-## Run
+## Run it
+
+Needs Rust (stable), a C compiler, Python 3.10+ and, for the desktop app, Node 20+ and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) (WebKitGTK on Linux).
 
 ```sh
-cargo run --bin print_ticks -- --fast --secs 5
-cargo run --bin print_ticks -- --fast --quota 1            # second lookup fails
-cargo run --bin print_ticks -- --fast --die-after-ms 1500  # session dies
-cargo run --bin print_ticks -- --fast --stall-after-ms 1500 # ticks stop, session stays up
-cargo test
+pip install -r requirements.txt
+
+# terminal 1: the hub (and optionally the HTTP lookup service)
+python3 fakes/fakehub.py            # ws://127.0.0.1:9000/hub
+python3 fakes/fakehttp.py           # http://127.0.0.1:9100 (only for the http lookup backend)
+
+# terminal 2 and 3: two instances; one becomes publisher, the other stands by
+cargo run --bin nexuslite -- --id alice --fast
+cargo run --bin nexuslite -- --id bob --fast
+
+# or the desktop app
+cd apps/desktop && npm install && NEXUSLITE_ID=carol npm run tauri dev
 ```
 
-## FFI rules (step 1)
+Edit or replace `rulebooks/toy_rules.xlsx` while it runs (try copying `toy_rules_v2.xlsx` over it) and watch subscriptions change without a restart. Copy `toy_rules_bad.xlsx` over it and the errors are listed while the old rules stay live.
 
-- Strings to C are `CString`s that outlive the call; C copies anything it keeps.
-- Every event from C is copied into owned Rust values, then freed once by a drop guard, even if copying panics.
-- The session pointer is freed once, in `Drop`.
-- The C session is not thread-safe but has no thread affinity, so `Session` is `Send` but not `Sync`, and every method takes `&mut self`. Step 2 moves it onto one dedicated thread.
-- Timestamps are source time (stamped by the feed), Unix epoch milliseconds.
+### Failure switches
+
+| Fake | Switch | What it shows |
+|---|---|---|
+| fakefeed | `nexuslite --die-after-ms 3000` | session dies; market thread restarts it and re-subscribes with the same corr_ids |
+| fakefeed | `nexuslite --stall-after-ms 3000` | ticks stop, session up; topics go stale and the feed shows "stalled" |
+| fakefeed | `nexuslite --quota 0` | lookups fail with "quota exceeded"; old snapshot values kept |
+| fakehub | `--kill-every 10`, or kill and restart it | client reconnects with backoff, re-subscribes, re-claims the lease and resends everything |
+| fakehub | `--delay __PUBLISHER=500` | slow lease replies |
+| fakehttp | `--delay-ms`, `--fail-every N`, `--unknown TICKER` | slow, 500s, unknown securities |
+
+## Tests
+
+```sh
+cargo test                                   # 52 tests
+cargo clippy --all-targets -- -D warnings
+```
+
+- Unit tests: `diff()`, the formula parser (precedence, "missing input means skip", divide by zero), rulebook validation, the coalescing channel, the lease state machine (takeover against an in-flight heartbeat, simultaneous claims), the lookup TTL, settings round trip.
+- FFI tests (`crates/feed/tests`): every C failure switch through the safe wrapper; the session moving to another thread.
+- Fault drills (`crates/engine/tests/drills.rs`) run the engine against the real Python fakes: one tick end to end to the hub, hub restart (reconnect + re-claim + resend), terminal dies and recovers, stalled feed warning, rulebook v2 diff with no restart, bad rulebook rejected, two instances with takeover and failover, remote command switching the lookup backend to HTTP. They skip themselves if Python or `websockets` is missing.
+
+## Build order
+
+1. Fake C feed + FFI wrapper; print ticks (`cargo run --bin print_ticks -- --fast`)
+2. Market thread + coalescing channel into the value cache
+3. Fake hub + WebSocket client with reconnect
+4. Rules struct + loader (validate, swap); publisher with placeholders and the timed cycle
+5. Diff-based subscription changes when the rulebook changes
+6. Tauri UI and events
+7. Single-publisher rule with lease
+8. Remote commands, HTTP lookup backend toggle
