@@ -1,0 +1,17 @@
+[package]
+name = "nexuslite-desktop"
+description = "nexuslite desktop app (Tauri): Rust owns state, React renders it"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+engine = { path = "../../../crates/engine" }
+feed = { path = "../../../crates/feed" }
+tauri = { version = "2", features = [] }
+serde_json = "1"
+tokio = { version = "1", features = ["time", "sync"] }
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
