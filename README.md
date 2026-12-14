@@ -8,6 +8,7 @@ Every outside system is a fake under my control, each with failure switches, so 
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): components, threads, one tick end to end (mermaid diagram)
 - [docs/DESIGN.md](docs/DESIGN.md): the design decisions and why
+- [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md): a guided tour of the code, from the feed to the UI
 
 ## At a glance
 
