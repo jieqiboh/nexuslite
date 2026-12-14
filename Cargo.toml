@@ -1,9 +1,9 @@
 [workspace]
 resolver = "2"
-members = ["crates/feed", "crates/engine", "crates/cli", "apps/desktop/src-tauri"]
+members = ["crates/feed", "crates/engine", "apps/desktop/src-tauri"]
 # The desktop app needs the WebKitGTK dev packages on Linux, so plain
 # `cargo build` / `cargo test` skip it. Build it with `npm run tauri build`.
-default-members = ["crates/feed", "crates/engine", "crates/cli"]
+default-members = ["crates/feed", "crates/engine"]
 
 [workspace.package]
 edition = "2021"

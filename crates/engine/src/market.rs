@@ -19,9 +19,8 @@ use std::time::Duration;
 use serde::Serialize;
 use tokio::sync::{mpsc, oneshot, watch};
 
-use feed::{Event, FeedError, Options, Session};
+use feed::{Event, FeedError, Options, Session, Tick};
 
-use crate::coalesce::TickSender;
 use crate::lookup::LookupError;
 use crate::types::now_ms;
 
@@ -100,7 +99,7 @@ impl MarketHandle {
 /// tests can make the first session fail and the second succeed.
 pub fn spawn(
     make_options: impl Fn(u32) -> Options + Send + 'static,
-    ticks: TickSender,
+    ticks: mpsc::UnboundedSender<Tick>,
     events: mpsc::UnboundedSender<MarketEvent>,
 ) -> MarketHandle {
     let (cmd_tx, cmd_rx) = std_mpsc::channel();
@@ -114,7 +113,7 @@ pub fn spawn(
 
 struct MarketThread {
     cmd: std_mpsc::Receiver<MarketCmd>,
-    ticks: TickSender,
+    ticks: mpsc::UnboundedSender<Tick>,
     events: mpsc::UnboundedSender<MarketEvent>,
     state: watch::Sender<FeedState>,
     /// What we are following, so a new session can re-subscribe.
@@ -132,7 +131,7 @@ enum Exit {
 impl MarketThread {
     fn new(
         cmd: std_mpsc::Receiver<MarketCmd>,
-        ticks: TickSender,
+        ticks: mpsc::UnboundedSender<Tick>,
         events: mpsc::UnboundedSender<MarketEvent>,
         state: watch::Sender<FeedState>,
     ) -> Self {
@@ -159,7 +158,6 @@ impl MarketThread {
                 break;
             }
         }
-        self.ticks.close();
     }
 
     /// Sleep for `d` while still accepting commands. Returns false on shutdown.
@@ -228,7 +226,7 @@ impl MarketThread {
                     // A tick for an id we just unsubscribed can still be in
                     // flight; drop it here rather than resurrect the topic.
                     if self.subs.contains_key(&tick.corr_id) {
-                        self.ticks.send(tick);
+                        let _ = self.ticks.send(tick);
                     }
                 }
                 Ok(Event::Response { corr_id, result }) => {

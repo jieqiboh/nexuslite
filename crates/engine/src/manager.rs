@@ -17,7 +17,6 @@ use serde::Serialize;
 use tokio::sync::{mpsc, watch};
 
 use crate::cache::ValueCache;
-use crate::coalesce::TickReceiver;
 use crate::market::{MarketEvent, MarketHandle};
 use crate::rules::{Mapping, Rules};
 use crate::types::{CacheEntry, Source, Topic};
@@ -160,7 +159,7 @@ impl Manager {
 
     pub async fn run(
         self,
-        mut ticks: TickReceiver,
+        mut ticks: mpsc::UnboundedReceiver<feed::Tick>,
         mut rules: watch::Receiver<Arc<Rules>>,
         mut events: mpsc::UnboundedReceiver<MarketEvent>,
         mut resubscribe: mpsc::UnboundedReceiver<()>,
@@ -169,18 +168,17 @@ impl Manager {
         self.apply(&first);
         loop {
             tokio::select! {
-                batch = ticks.recv_batch() => {
-                    let Some(batch) = batch else { return };
+                tick = ticks.recv() => {
+                    let Some(tick) = tick else { return };
                     let mut t = self.lock();
-                    for tick in batch {
-                        match t.rows.get_mut(&tick.corr_id) {
-                            Some(row) => {
-                                row.state = RowState::Active;
-                                let topic = row.topic.clone();
-                                self.cache.put(topic, CacheEntry { value: tick.value, timestamp: tick.ts, source: Source::Live });
-                            }
-                            None => t.late_ticks += 1,
+                    match t.rows.get_mut(&tick.corr_id) {
+                        Some(row) => {
+                            row.state = RowState::Active;
+                            let topic = row.topic.clone();
+                            self.cache.put(topic, CacheEntry { value: tick.value, timestamp: tick.ts, source: Source::Live });
                         }
+                        // A tick for a subscription we already removed.
+                        None => t.late_ticks += 1,
                     }
                 }
                 changed = rules.changed() => {

@@ -10,7 +10,6 @@ use std::sync::Arc;
 
 use serde::Serialize;
 
-use crate::formula::Formula;
 use crate::types::Topic;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -30,16 +29,9 @@ pub struct Mapping {
     pub mode: Mode,
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub struct Recipe {
-    pub topic: Topic,
-    pub formula: Formula,
-}
-
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Rules {
     pub mappings: Vec<Mapping>,
-    pub recipes: Vec<Recipe>,
 }
 
 pub type SharedRules = Arc<Rules>;
@@ -73,15 +65,7 @@ pub struct RawMapping {
     pub mode: String,
 }
 
-#[derive(Debug, Clone, Default)]
-pub struct RawRecipe {
-    pub row: usize,
-    pub topic: String,
-    pub formula: String,
-}
-
 pub const MARKET_SHEET: &str = "Market";
-pub const COMPOSER_SHEET: &str = "Composer";
 
 impl Rules {
     pub fn streams(&self) -> impl Iterator<Item = &Mapping> {
@@ -98,11 +82,11 @@ impl Rules {
 
     /// Validate raw rows. Collects every problem instead of stopping at the
     /// first, so one reload shows the whole list.
-    pub fn build(raw_maps: &[RawMapping], raw_recipes: &[RawRecipe]) -> Result<Rules, Vec<RuleError>> {
+    pub fn build(raw_maps: &[RawMapping]) -> Result<Rules, Vec<RuleError>> {
         let mut errs = Vec::new();
         let mut err = |sheet: &str, row: usize, msg: String| errs.push(RuleError { sheet: sheet.into(), row, msg });
 
-        let mut topics: HashMap<String, (String, usize)> = HashMap::new();
+        let mut topics: HashMap<String, usize> = HashMap::new();
         let mut stream_keys: HashSet<(String, String)> = HashSet::new();
         let mut mappings = Vec::new();
 
@@ -131,11 +115,11 @@ impl Rules {
                 ok = false;
             }
             if !topic.is_empty() {
-                if let Some((sheet, row)) = topics.get(topic) {
-                    err(MARKET_SHEET, r.row, format!("topic '{topic}' already used on {sheet} row {row}"));
+                if let Some(row) = topics.get(topic) {
+                    err(MARKET_SHEET, r.row, format!("topic '{topic}' already used on row {row}"));
                     ok = false;
                 } else {
-                    topics.insert(topic.to_string(), (MARKET_SHEET.into(), r.row));
+                    topics.insert(topic.to_string(), r.row);
                 }
             }
             if mode == Some(Mode::Stream) && !stream_keys.insert((ticker.to_string(), field.to_string())) {
@@ -147,47 +131,8 @@ impl Rules {
             }
         }
 
-        let mut recipes = Vec::new();
-        for r in raw_recipes {
-            let (topic, text) = (r.topic.trim(), r.formula.trim());
-            if topic.is_empty() && text.is_empty() {
-                continue;
-            }
-            if topic.is_empty() {
-                err(COMPOSER_SHEET, r.row, "Topic is empty".into());
-                continue;
-            }
-            if topic.starts_with("__") {
-                err(COMPOSER_SHEET, r.row, format!("topic '{topic}' uses the reserved '__' prefix"));
-                continue;
-            }
-            if let Some((sheet, row)) = topics.get(topic) {
-                err(COMPOSER_SHEET, r.row, format!("topic '{topic}' already used on {sheet} row {row}"));
-                continue;
-            }
-            topics.insert(topic.to_string(), (COMPOSER_SHEET.into(), r.row));
-            let formula = match Formula::parse(text) {
-                Ok(f) => f,
-                Err(e) => {
-                    err(COMPOSER_SHEET, r.row, format!("formula '{text}': {e}"));
-                    continue;
-                }
-            };
-            // Inputs must be market topics. No recipe-of-recipe, so no cycles.
-            let mut ok = true;
-            for input in formula.inputs() {
-                if !mappings.iter().any(|m| m.topic == input) {
-                    err(COMPOSER_SHEET, r.row, format!("formula reads '{input}', which is not a Market topic"));
-                    ok = false;
-                }
-            }
-            if ok {
-                recipes.push(Recipe { topic: Topic::from(topic), formula });
-            }
-        }
-
         if errs.is_empty() {
-            Ok(Rules { mappings, recipes })
+            Ok(Rules { mappings })
         } else {
             Err(errs)
         }
@@ -201,9 +146,6 @@ mod tests {
     fn m(row: usize, t: &str, f: &str, topic: &str, mode: &str) -> RawMapping {
         RawMapping { row, ticker: t.into(), field: f.into(), topic: topic.into(), mode: mode.into() }
     }
-    fn r(row: usize, topic: &str, f: &str) -> RawRecipe {
-        RawRecipe { row, topic: topic.into(), formula: f.into() }
-    }
 
     #[test]
     fn worked_example_builds() {
@@ -214,12 +156,10 @@ mod tests {
                 m(4, "USSFVF1 TRSO Curncy", "PX_YEST_CLOSE", "MKT.USSFVF1.YEST", "snapshot"),
                 m(5, "", "", "", ""),
             ],
-            &[r(2, "CALC.SPREAD", "{{MKT.USSFVF2}} - {{MKT.USSFVF1}}")],
         )
         .unwrap();
         assert_eq!(rules.streams().count(), 2);
         assert_eq!(rules.snapshots().count(), 1);
-        assert_eq!(rules.recipes.len(), 1);
     }
 
     #[test]
@@ -233,22 +173,17 @@ mod tests {
                 m(6, "D", "LAST_PRICE", "T.D", "weekly"),  // bad mode
                 m(7, "E", "LAST_PRICE", "__X", "stream"),  // reserved
             ],
-            &[
-                r(2, "CALC.X", "{{T.A}} +"),        // parse error
-                r(3, "CALC.Y", "{{NOPE}} * 2"),     // unknown input
-                r(4, "T.A", "1"),                   // clashes with Market topic
-            ],
         )
         .unwrap_err();
         let rows: Vec<_> = errs.iter().map(|e| (e.sheet.as_str(), e.row)).collect();
         assert_eq!(
             rows,
-            vec![("Market", 3), ("Market", 4), ("Market", 5), ("Market", 6), ("Market", 7), ("Composer", 2), ("Composer", 3), ("Composer", 4)]
+            vec![("Market", 3), ("Market", 4), ("Market", 5), ("Market", 6), ("Market", 7)]
         );
     }
 
     #[test]
     fn same_ticker_field_can_be_stream_and_snapshot() {
-        Rules::build(&[m(2, "A", "F", "T1", "stream"), m(3, "A", "F", "T2", "snapshot")], &[]).unwrap();
+        Rules::build(&[m(2, "A", "F", "T1", "stream"), m(3, "A", "F", "T2", "snapshot")]).unwrap();
     }
 }

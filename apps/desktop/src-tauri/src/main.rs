@@ -23,11 +23,6 @@ fn get_snapshot(state: State<'_, AppState>) -> Snapshot {
 }
 
 #[tauri::command]
-fn become_publisher(state: State<'_, AppState>) {
-    state.0.become_publisher();
-}
-
-#[tauri::command]
 fn set_lookup_backend(state: State<'_, AppState>, backend: LookupBackendKind) {
     state.0.set_lookup_backend(backend);
 }
@@ -72,8 +67,21 @@ fn main() {
             settings.data_path = resolve(&base, &settings.data_path);
             let id = std::env::var("NEXUSLITE_ID").unwrap_or_else(|_| format!("desktop-{}", std::process::id()));
 
+            // Failure switches for the fake feed, applied to the first session only.
+            let env_ms = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<u64>().ok()).map(Duration::from_millis);
+            let (die, stall) = (env_ms("NEXUSLITE_DIE_AFTER_MS"), env_ms("NEXUSLITE_STALL_AFTER_MS"));
+            let quota = std::env::var("NEXUSLITE_QUOTA").ok().and_then(|v| v.parse::<u32>().ok());
+            let instruments = feed::load_instruments(&settings.data_path)?;
+
             let mut cfg = EngineConfig::new(settings, id);
             cfg.settings_path = Some(path);
+            cfg.feed = Some(Arc::new(move |attempt| feed::Options {
+                instruments: instruments.clone(),
+                die_after: if attempt == 0 { die } else { None },
+                stall_after: if attempt == 0 { stall } else { None },
+                lookup_quota: quota,
+                ..feed::Options::default()
+            }));
             let engine = tauri::async_runtime::block_on(async { Engine::start(cfg) })?;
             let engine = Arc::new(engine);
             app.manage(AppState(engine.clone()));
@@ -94,7 +102,7 @@ fn main() {
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![get_snapshot, become_publisher, set_lookup_backend, reload_rules, send_command])
+        .invoke_handler(tauri::generate_handler![get_snapshot, set_lookup_backend, reload_rules, send_command])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::Destroyed = event {
                 if let Some(s) = window.app_handle().try_state::<AppState>() {

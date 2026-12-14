@@ -16,7 +16,7 @@ use std::time::{Duration, SystemTime};
 use calamine::{open_workbook_auto, Data, Range, Reader};
 use tokio::sync::watch;
 
-use crate::rules::{RawMapping, RawRecipe, RuleError, Rules, COMPOSER_SHEET, MARKET_SHEET};
+use crate::rules::{RawMapping, RuleError, Rules, MARKET_SHEET};
 use crate::types::now_ms;
 
 #[derive(Debug, Clone, Default, serde::Serialize)]
@@ -25,7 +25,6 @@ pub struct RulesStatus {
     /// When the current rules were swapped in (epoch ms), 0 if never.
     pub loaded_at: i64,
     pub mappings: usize,
-    pub recipes: usize,
     /// Problems from the most recent load attempt; empty if it succeeded.
     pub errors: Vec<String>,
 }
@@ -37,16 +36,11 @@ pub fn load_rulebook(path: &Path) -> Result<Rules, Vec<RuleError>> {
     let market = wb
         .worksheet_range(MARKET_SHEET)
         .map_err(|e| file_err(format!("sheet '{MARKET_SHEET}': {e}")))?;
-    // Composer is optional: a rulebook with no built values is valid.
-    let composer = wb.worksheet_range(COMPOSER_SHEET).ok();
-
-    let (maps, mut errs) = read_market(&market);
-    let (recipes, errs2) = composer.as_ref().map(read_composer).unwrap_or_default();
-    errs.extend(errs2);
+    let (maps, errs) = read_market(&market);
     if !errs.is_empty() {
         return Err(errs);
     }
-    Rules::build(&maps, &recipes)
+    Rules::build(&maps)
 }
 
 fn cell_text(d: &Data) -> String {
@@ -106,20 +100,6 @@ fn read_market(range: &Range<Data>) -> (Vec<RawMapping>, Vec<RuleError>) {
     (rows, Vec::new())
 }
 
-fn read_composer(range: &Range<Data>) -> (Vec<RawRecipe>, Vec<RuleError>) {
-    let cols = match columns(range, COMPOSER_SHEET, &["Topic", "Formula"]) {
-        Ok(c) => c,
-        Err(e) => return (Vec::new(), e),
-    };
-    let rows = range
-        .rows()
-        .enumerate()
-        .skip(1)
-        .map(|(i, r)| RawRecipe { row: i + 1, topic: get(r, cols[0]), formula: get(r, cols[1]) })
-        .collect();
-    (rows, Vec::new())
-}
-
 /// Owns the rules watch channel and the rulebook status.
 #[derive(Clone)]
 pub struct RulesSource {
@@ -152,7 +132,6 @@ impl RulesSource {
         let mut st = self.status.lock().unwrap_or_else(|e| e.into_inner());
         st.loaded_at = now_ms();
         st.mappings = rules.mappings.len();
-        st.recipes = rules.recipes.len();
         st.errors.clear();
         drop(st);
         self.tx.send_replace(Arc::new(rules));
@@ -163,7 +142,7 @@ impl RulesSource {
         let path = self.path.lock().unwrap_or_else(|e| e.into_inner()).clone();
         match load_rulebook(&path) {
             Ok(rules) => {
-                tracing::info!(path = %path.display(), mappings = rules.mappings.len(), recipes = rules.recipes.len(), "rulebook loaded");
+                tracing::info!(path = %path.display(), mappings = rules.mappings.len(), "rulebook loaded");
                 self.swap(rules);
                 Ok(())
             }

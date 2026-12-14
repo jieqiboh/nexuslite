@@ -1,5 +1,5 @@
-//! Wires every component together and exposes one handle to the CLI and
-//! the Tauri app.
+//! Wires every component together and exposes one handle to the Tauri app
+//! (and the tests).
 
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -11,15 +11,13 @@ use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 
 use crate::cache::ValueCache;
-use crate::coalesce;
 use crate::commands::{Command, CommandLog, Envelope, CMD_TOPIC};
 use crate::hub::{self, HubHandle, HubState, SystemMsg};
-use crate::lease::{LeaseValue, LEASE_TOPIC};
 use crate::loader::{RulesSource, RulesStatus};
 use crate::lookup::{HttpBackend, LookupClient, LookupRow, TerminalBackend};
 use crate::manager::{Manager, ManagerView, Row};
 use crate::market::{self, FeedState, MarketHandle};
-use crate::publisher::{Publisher, PublisherCmd, PublisherStatus, SentValue};
+use crate::publisher::{Publisher, PublisherStatus};
 use crate::settings::{LookupBackendKind, Settings};
 use crate::types::{now_ms, Source, Topic};
 
@@ -29,7 +27,7 @@ pub struct EngineConfig {
     pub settings: Settings,
     /// Where to save settings when they change at runtime (None: don't save).
     pub settings_path: Option<PathBuf>,
-    /// This instance's name on the hub (lease owner, command target).
+    /// This instance's name on the hub (the target for remote commands).
     pub instance_id: String,
     /// Feed options per (re)start attempt. Defaults to `settings.data_path`
     /// with 1 to 3 s ticks.
@@ -58,8 +56,6 @@ pub struct TopicRow {
 pub struct Snapshot {
     pub me: String,
     pub topics: Vec<TopicRow>,
-    /// Built values are not cached; the UI shows what the publisher last sent.
-    pub built: Vec<SentValue>,
     pub feed: FeedState,
     pub feed_stalled: bool,
     pub hub: HubState,
@@ -83,7 +79,6 @@ pub struct Engine {
     lookup: LookupClient,
     hub: HubHandle,
     publisher: Arc<Mutex<PublisherStatus>>,
-    pub_cmd: mpsc::UnboundedSender<PublisherCmd>,
     resubscribe: mpsc::UnboundedSender<()>,
     commands: Arc<Mutex<VecDeque<CommandLog>>>,
     tasks: Vec<JoinHandle<()>>,
@@ -110,8 +105,8 @@ impl Engine {
         let rules = RulesSource::new(PathBuf::from(&settings.workbook_path));
         let _ = rules.reload();
 
-        // Market thread -> coalescing channel -> manager.
-        let (tick_tx, tick_rx) = coalesce::channel();
+        // Market thread -> tick channel -> manager.
+        let (tick_tx, tick_rx) = mpsc::unbounded_channel();
         let (mevt_tx, mevt_rx) = mpsc::unbounded_channel();
         let market = market::spawn(move |attempt| feed_opts(attempt), tick_tx, mevt_tx);
         let (manager, manager_view) = Manager::new(market.clone(), cache.clone());
@@ -132,16 +127,7 @@ impl Engine {
         hub.subscribe(Topic::from(CMD_TOPIC));
 
         // Publisher.
-        let (publisher, pub_status) = Publisher::new(
-            me.clone(),
-            cache.clone(),
-            hub.clone(),
-            Duration::from_secs(settings.publish_interval_secs.max(1)),
-            Duration::from_millis(settings.lease_heartbeat_ms),
-            Duration::from_millis(settings.lease_timeout_ms),
-        );
-        let (pub_cmd_tx, pub_cmd_rx) = mpsc::unbounded_channel();
-        let (lease_tx, lease_rx) = mpsc::unbounded_channel();
+        let (publisher, pub_status) = Publisher::new(cache.clone(), hub.clone());
 
         let mut engine = Engine {
             me,
@@ -154,7 +140,6 @@ impl Engine {
             lookup: lookup.clone(),
             hub,
             publisher: pub_status,
-            pub_cmd: pub_cmd_tx,
             resubscribe: resub_tx,
             commands: Arc::new(Mutex::new(VecDeque::new())),
             tasks: Vec::new(),
@@ -163,22 +148,17 @@ impl Engine {
         engine.tasks.push(tokio::spawn(manager.run(tick_rx, rules.subscribe(), mevt_rx, resub_rx)));
         engine.tasks.push(tokio::spawn(lookup.run(rules.subscribe())));
         engine.tasks.push(tokio::spawn(rules.clone().watch_file(cfg.rulebook_poll)));
-        engine.tasks.push(tokio::spawn(publisher.run(changed_rx, rules.subscribe(), lease_rx, pub_cmd_rx)));
-        engine.tasks.push(tokio::spawn(engine.route_system(sys_rx, lease_tx)));
+        engine.tasks.push(tokio::spawn(publisher.run(changed_rx, rules.subscribe())));
+        engine.tasks.push(tokio::spawn(engine.route_system(sys_rx)));
         Ok(engine)
     }
 
-    /// Split system messages: lease to the publisher, commands to the handler.
-    fn route_system(
-        &self,
-        mut rx: mpsc::UnboundedReceiver<SystemMsg>,
-        lease_tx: mpsc::UnboundedSender<LeaseValue>,
-    ) -> impl std::future::Future<Output = ()> + Send + 'static {
+    /// Handle system-topic messages: remote commands addressed to us.
+    fn route_system(&self, mut rx: mpsc::UnboundedReceiver<SystemMsg>) -> impl std::future::Future<Output = ()> + Send + 'static {
         let ctx = CommandCtx {
             me: self.me.clone(),
             rules: self.rules.clone(),
             lookup: self.lookup.clone(),
-            pub_cmd: self.pub_cmd.clone(),
             resubscribe: self.resubscribe.clone(),
             log: self.commands.clone(),
             settings: self.settings.clone(),
@@ -187,12 +167,6 @@ impl Engine {
         async move {
             while let Some(msg) = rx.recv().await {
                 match msg.topic.as_str() {
-                    LEASE_TOPIC => match serde_json::from_value::<LeaseValue>(msg.value) {
-                        Ok(v) => {
-                            let _ = lease_tx.send(v);
-                        }
-                        Err(e) => tracing::warn!(%e, "bad lease value"),
-                    },
                     CMD_TOPIC => match serde_json::from_value::<Envelope>(msg.value) {
                         Ok(env) if env.is_for(&ctx.me) => ctx.run(env),
                         Ok(_) => {}
@@ -226,17 +200,9 @@ impl Engine {
         let live: Vec<_> = topics.iter().filter(|t| t.source == Source::Live).collect();
         let feed_stalled = matches!(feed, FeedState::Up { .. }) && !live.is_empty() && live.iter().all(|t| t.stale);
         let publisher = self.publisher.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        let rules = self.rules.current();
-        let built = publisher
-            .last_sent
-            .iter()
-            .filter(|s| rules.recipes.iter().any(|r| r.topic == s.topic))
-            .cloned()
-            .collect();
         Snapshot {
             me: self.me.clone(),
             topics,
-            built,
             feed,
             feed_stalled,
             hub: self.hub.state().borrow().clone(),
@@ -253,10 +219,6 @@ impl Engine {
     /// Bumps whenever a cached value changes.
     pub fn changed(&self) -> watch::Receiver<u64> {
         self.cache.subscribe_version()
-    }
-
-    pub fn become_publisher(&self) {
-        let _ = self.pub_cmd.send(PublisherCmd::BecomePublisher);
     }
 
     pub fn reload_rules(&self) -> Result<(), Vec<String>> {
@@ -276,7 +238,7 @@ impl Engine {
     pub fn send_command(&self, target: &str, command: Command) -> Result<(), String> {
         let env = Envelope { target: target.to_string(), from: self.me.clone(), command };
         let v = serde_json::to_value(&env).map_err(|e| e.to_string())?;
-        self.hub.publish(Topic::from(CMD_TOPIC), v, false).map_err(|_| "hub not connected".to_string())
+        self.hub.publish(Topic::from(CMD_TOPIC), v).map_err(|_| "hub not connected".to_string())
     }
 
     /// Follow a topic published by someone else; it lands in the cache as `Remote`.
@@ -316,7 +278,6 @@ struct CommandCtx {
     me: String,
     rules: RulesSource,
     lookup: LookupClient,
-    pub_cmd: mpsc::UnboundedSender<PublisherCmd>,
     resubscribe: mpsc::UnboundedSender<()>,
     log: Arc<Mutex<VecDeque<CommandLog>>>,
     settings: Arc<Mutex<Settings>>,
@@ -334,10 +295,6 @@ impl CommandCtx {
                 self.lookup.set_backend(*backend);
                 save_backend(&self.settings, self.settings_path.as_ref(), *backend);
                 "ok".to_string()
-            }
-            Command::BecomePublisher => {
-                let _ = self.pub_cmd.send(PublisherCmd::BecomePublisher);
-                "claiming".to_string()
             }
             Command::Resubscribe => {
                 let _ = self.resubscribe.send(());

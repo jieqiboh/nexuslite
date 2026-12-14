@@ -1,27 +1,35 @@
-//! WebSocket client for the hub.
+//! SignalR client for the hub (JSON hub protocol over WebSocket).
 //!
-//! Wire protocol (JSON text frames):
+//! Wire format: each message is a JSON object followed by the record
+//! separator `\x1e`; one WebSocket text frame may carry several.
 //!
 //! ```text
-//! client -> hub  {"op":"subscribe","topic":T}
-//!                {"op":"unsubscribe","topic":T}
-//!                {"op":"publish","topic":T,"value":V,"ts":ms,"echo":bool}
-//! hub -> client  {"op":"value","topic":T,"value":V,"ts":ms,"from":ID}
+//! handshake      client -> hub  {"protocol":"json","version":1}
+//!                hub -> client  {}            (or {"error":"..."})
+//! invocations    client -> hub  {"type":1,"target":"Subscribe","arguments":[T]}
+//!                               {"type":1,"target":"Unsubscribe","arguments":[T]}
+//!                               {"type":1,"target":"Publish","arguments":[T,V,ts]}
+//!                hub -> client  {"type":1,"target":"ReceiveValue","arguments":[T,V,ts,from]}
+//! keep-alive     both ways      {"type":6}
+//! close          hub -> client  {"type":7,"error":"..."}
 //! ```
 //!
+//! This is the subset of SignalR a topic hub needs: non-blocking
+//! invocations (no invocation ids or completions), WebSockets transport only
+//! (so no negotiate step), JSON only (no MessagePack).
+//!
 //! The hub keeps the last value per topic and sends it straight back on
-//! subscribe. A publish goes to every other subscriber; it comes back to the
-//! sender only if `echo` is set (used for the publisher lease, so every
-//! client sees lease claims in the hub's order).
+//! subscribe. A publish goes to every other subscriber of the topic.
 //!
 //! The client:
 //! - reconnects with exponential backoff and jitter,
 //! - re-subscribes every topic after a reconnect (the hub then replays last values),
 //! - tracks per-topic freshness (local receive time),
-//! - routes system topics (`__*`) to a separate channel; other values go to the cache,
-//! - drops publishes while disconnected; the publisher resends a full set
-//!   when it is publisher again, so nothing stale is replayed later,
-//! - pings every 5 s and treats 15 s of silence as a dead connection
+//! - routes system topics (`__*`, e.g. remote commands) to a separate
+//!   channel; other values go to the cache,
+//! - drops publishes while disconnected; the publisher resends a full set on
+//!   reconnect, so nothing stale is replayed later,
+//! - sends a ping every 5 s and treats 15 s of silence as a dead connection
 //!   (catches half-open sockets).
 
 use std::collections::{BTreeSet, HashMap};
@@ -29,40 +37,74 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use futures_util::{SinkExt, StreamExt};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
+use serde_json::{json, Value};
 use tokio::sync::{mpsc, watch};
 use tokio_tungstenite::tungstenite::Message;
 
 use crate::cache::ValueCache;
 use crate::types::{now_ms, CacheEntry, Source, Topic};
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-#[serde(tag = "op", rename_all = "snake_case")]
+/// SignalR record separator: ends every message.
+pub const RS: char = '\u{1e}';
+const INVOCATION: u64 = 1;
+const PING: u64 = 6;
+const CLOSE: u64 = 7;
+
+/// A message we send: a non-blocking invocation of a hub method.
+#[derive(Debug, Clone, PartialEq)]
 pub enum ClientMsg {
     Subscribe { topic: Topic },
     Unsubscribe { topic: Topic },
-    Publish {
-        topic: Topic,
-        value: serde_json::Value,
-        ts: i64,
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        echo: bool,
-    },
+    Publish { topic: Topic, value: Value, ts: i64 },
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-#[serde(tag = "op", rename_all = "snake_case")]
+impl ClientMsg {
+    pub fn to_json(&self) -> Value {
+        let (target, args) = match self {
+            ClientMsg::Subscribe { topic } => ("Subscribe", json!([topic])),
+            ClientMsg::Unsubscribe { topic } => ("Unsubscribe", json!([topic])),
+            ClientMsg::Publish { topic, value, ts } => ("Publish", json!([topic, value, ts])),
+        };
+        json!({"type": INVOCATION, "target": target, "arguments": args})
+    }
+}
+
+/// Encode one message as a SignalR record.
+pub fn frame(v: &Value) -> String {
+    let mut s = v.to_string();
+    s.push(RS);
+    s
+}
+
+/// A message the hub sent us, after parsing.
+#[derive(Debug, Clone, PartialEq)]
 pub enum ServerMsg {
-    Value {
-        topic: Topic,
-        value: serde_json::Value,
-        ts: i64,
-        #[serde(default)]
-        from: Option<String>,
-    },
-    Error {
-        message: String,
-    },
+    Value { topic: Topic, value: Value, ts: i64, from: Option<String> },
+    Ping,
+    Close { error: Option<String> },
+    Other,
+}
+
+impl ServerMsg {
+    pub fn parse(record: &str) -> Result<Self, String> {
+        let v: Value = serde_json::from_str(record).map_err(|e| e.to_string())?;
+        Ok(match v["type"].as_u64() {
+            Some(INVOCATION) if v["target"] == "ReceiveValue" => {
+                let a = &v["arguments"];
+                let topic = a[0].as_str().ok_or("ReceiveValue without a topic")?;
+                ServerMsg::Value {
+                    topic: Topic::from(topic),
+                    value: a[1].clone(),
+                    ts: a[2].as_i64().unwrap_or_else(now_ms),
+                    from: a[3].as_str().map(String::from),
+                }
+            }
+            Some(PING) => ServerMsg::Ping,
+            Some(CLOSE) => ServerMsg::Close { error: v["error"].as_str().map(String::from) },
+            _ => ServerMsg::Other,
+        })
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -79,11 +121,11 @@ impl HubState {
     }
 }
 
-/// A system-topic message (`__PUBLISHER`, `__CMD`, ...).
+/// A system-topic message (e.g. `__CMD`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct SystemMsg {
     pub topic: Topic,
-    pub value: serde_json::Value,
+    pub value: Value,
     pub ts: i64,
     pub from: Option<String>,
 }
@@ -116,12 +158,12 @@ impl HubHandle {
     }
 
     /// Fails fast while disconnected; the caller decides whether to resend later.
-    pub fn publish(&self, topic: Topic, value: serde_json::Value, echo: bool) -> Result<(), NotConnected> {
+    pub fn publish(&self, topic: Topic, value: Value) -> Result<(), NotConnected> {
         if !self.state.borrow().is_connected() {
             return Err(NotConnected);
         }
         self.cmd
-            .send(HubCmd::Publish(ClientMsg::Publish { topic, value, ts: now_ms(), echo }))
+            .send(HubCmd::Publish(ClientMsg::Publish { topic, value, ts: now_ms() }))
             .map_err(|_| NotConnected)
     }
 
@@ -221,6 +263,9 @@ impl Client {
         ws: tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>,
     ) -> End {
         let (mut tx, mut rx) = ws.split();
+        if let Err(e) = handshake(&mut tx, &mut rx).await {
+            return End::Lost(e);
+        }
         for t in self.subs.clone() {
             if let Err(e) = send(&mut tx, &ClientMsg::Subscribe { topic: t }).await {
                 return End::Lost(e);
@@ -247,7 +292,9 @@ impl Client {
                 frame = rx.next() => {
                     last_heard = Instant::now();
                     match frame {
-                        Some(Ok(Message::Text(text))) => self.on_text(&text),
+                        Some(Ok(Message::Text(text))) => {
+                            if let Some(err) = self.on_text(&text) { return End::Lost(err) }
+                        }
                         Some(Ok(Message::Close(_))) | None => return End::Lost("closed by hub".into()),
                         Some(Ok(_)) => {} // ping/pong/binary
                         Some(Err(e)) => return End::Lost(e.to_string()),
@@ -257,31 +304,57 @@ impl Client {
                     if last_heard.elapsed() > Duration::from_secs(15) {
                         return End::Lost("no traffic for 15 s".into());
                     }
-                    if let Err(e) = tx.send(Message::Ping(Vec::new().into())).await { return End::Lost(e.to_string()) }
+                    let ping = frame(&json!({"type": PING}));
+                    if let Err(e) = tx.send(Message::Text(ping.into())).await { return End::Lost(e.to_string()) }
                 }
             }
         }
     }
 
-    fn on_text(&self, text: &str) {
-        let msg: ServerMsg = match serde_json::from_str(text) {
-            Ok(m) => m,
-            Err(e) => {
-                tracing::warn!(%e, %text, "bad message from hub");
-                return;
-            }
-        };
-        match msg {
-            ServerMsg::Value { topic, value, ts, from } => {
-                self.fresh.lock().unwrap_or_else(|e| e.into_inner()).insert(topic.clone(), now_ms());
-                if topic.is_system() {
-                    let _ = self.system.send(SystemMsg { topic, value, ts, from });
-                } else if let Some(v) = value.as_f64() {
-                    self.cache.put(topic, CacheEntry { value: v, timestamp: ts, source: Source::Remote });
+    /// Handle one text frame (one or more records). Returns an error if the
+    /// hub closed the connection.
+    fn on_text(&self, text: &str) -> Option<String> {
+        for record in text.split(RS).filter(|r| !r.is_empty()) {
+            match ServerMsg::parse(record) {
+                Ok(ServerMsg::Value { topic, value, ts, from }) => {
+                    self.fresh.lock().unwrap_or_else(|e| e.into_inner()).insert(topic.clone(), now_ms());
+                    if topic.is_system() {
+                        let _ = self.system.send(SystemMsg { topic, value, ts, from });
+                    } else if let Some(v) = value.as_f64() {
+                        self.cache.put(topic, CacheEntry { value: v, timestamp: ts, source: Source::Remote });
+                    }
                 }
+                Ok(ServerMsg::Close { error }) => return Some(format!("hub closed: {}", error.unwrap_or_default())),
+                Ok(ServerMsg::Ping | ServerMsg::Other) => {}
+                Err(e) => tracing::warn!(%e, %record, "bad message from hub"),
             }
-            ServerMsg::Error { message } => tracing::warn!(%message, "hub error"),
         }
+        None
+    }
+}
+
+/// SignalR handshake: send the protocol, wait (up to 3 s) for `{}`.
+async fn handshake<S, R>(tx: &mut S, rx: &mut R) -> Result<(), String>
+where
+    S: SinkExt<Message> + Unpin,
+    S::Error: std::fmt::Display,
+    R: StreamExt<Item = Result<Message, tokio_tungstenite::tungstenite::Error>> + Unpin,
+{
+    let hello = frame(&json!({"protocol": "json", "version": 1}));
+    tx.send(Message::Text(hello.into())).await.map_err(|e| e.to_string())?;
+    let reply = tokio::time::timeout(Duration::from_secs(3), rx.next()).await.map_err(|_| "handshake timed out".to_string())?;
+    match reply {
+        Some(Ok(Message::Text(t))) => {
+            let first = t.split(RS).next().unwrap_or_default();
+            let v: Value = serde_json::from_str(first).map_err(|e| format!("bad handshake reply: {e}"))?;
+            match v.get("error").and_then(Value::as_str) {
+                Some(err) => Err(format!("handshake rejected: {err}")),
+                None => Ok(()),
+            }
+        }
+        Some(Ok(_)) => Err("unexpected handshake reply".into()),
+        Some(Err(e)) => Err(e.to_string()),
+        None => Err("closed during handshake".into()),
     }
 }
 
@@ -290,8 +363,7 @@ where
     S: SinkExt<Message> + Unpin,
     S::Error: std::fmt::Display,
 {
-    let text = serde_json::to_string(msg).map_err(|e| e.to_string())?;
-    tx.send(Message::Text(text.into())).await.map_err(|e| e.to_string())
+    tx.send(Message::Text(frame(&msg.to_json()).into())).await.map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
@@ -300,9 +372,10 @@ mod tests {
 
     #[test]
     fn wire_format() {
-        let m = ClientMsg::Publish { topic: "A".into(), value: 1.5.into(), ts: 7, echo: false };
-        assert_eq!(serde_json::to_string(&m).unwrap(), r#"{"op":"publish","topic":"A","value":1.5,"ts":7}"#);
-        let s: ServerMsg = serde_json::from_str(r#"{"op":"value","topic":"__PUBLISHER","value":{"owner":"a"},"ts":1}"#).unwrap();
-        assert!(matches!(s, ServerMsg::Value { from: None, .. }));
+        let m = ClientMsg::Publish { topic: "A".into(), value: 1.5.into(), ts: 7 };
+        assert_eq!(frame(&m.to_json()), "{\"arguments\":[\"A\",1.5,7],\"target\":\"Publish\",\"type\":1}\u{1e}");
+        let s = ServerMsg::parse(r#"{"type":1,"target":"ReceiveValue","arguments":["__CMD",{"cmd":"x"},1,"client2"]}"#).unwrap();
+        assert!(matches!(s, ServerMsg::Value { ref from, .. } if from.as_deref() == Some("client2")));
+        assert_eq!(ServerMsg::parse(r#"{"type":6}"#).unwrap(), ServerMsg::Ping);
     }
 }

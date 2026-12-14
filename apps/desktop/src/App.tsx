@@ -72,12 +72,6 @@ export default function App() {
         <div className="status">
           <Pill tone={feedTone}>{feedText}</Pill>
           <Pill tone={hubTone}>hub {snap.hub.state}</Pill>
-          <Pill tone={snap.publisher.is_publisher ? "ok" : "idle"}>
-            {snap.publisher.is_publisher ? "publisher" : `standby, owner ${snap.publisher.owner ?? "none"}`} · epoch {snap.publisher.epoch}
-          </Pill>
-          <button disabled={snap.publisher.is_publisher || snap.hub.state !== "connected"} onClick={() => run("Become publisher", api.becomePublisher)}>
-            Become publisher
-          </button>
         </div>
       </header>
 
@@ -111,17 +105,7 @@ export default function App() {
                   </td>
                 </tr>
               ))}
-              {snap.built.map((b) => (
-                <tr key={b.topic}>
-                  <td className="mono">{b.topic}</td>
-                  <td className="num mono">{b.value.toFixed(3)}</td>
-                  <td className="num">{fmtAge(Date.now() - b.at)}</td>
-                  <td>
-                    <span className="src built">built</span>
-                  </td>
-                </tr>
-              ))}
-              {snap.topics.length + snap.built.length === 0 && (
+              {snap.topics.length === 0 && (
                 <tr>
                   <td colSpan={4} className="empty">
                     No values yet
@@ -130,7 +114,6 @@ export default function App() {
               )}
             </tbody>
           </table>
-          {snap.publisher.skipped.length > 0 && <p className="hint">Skipped (missing input): {snap.publisher.skipped.join(", ")}</p>}
           <p className="hint">
             Sent {snap.publisher.sent} values · {snap.late_ticks} late ticks dropped
           </p>
@@ -188,7 +171,7 @@ export default function App() {
           <h2>Rulebook</h2>
           <p className="mono path">{snap.rules.path}</p>
           <p>
-            {snap.rules.mappings} mapping{snap.rules.mappings === 1 ? "" : "s"}, {snap.rules.recipes} recipe{snap.rules.recipes === 1 ? "" : "s"} · loaded {fmtTime(snap.rules.loaded_at)}
+            {snap.rules.mappings} mapping{snap.rules.mappings === 1 ? "" : "s"} · loaded {fmtTime(snap.rules.loaded_at)}
           </p>
           <button onClick={() => run("Reload rulebook", api.reloadRules)}>Reload now</button>
           {snap.rules.errors.length > 0 && (
@@ -228,7 +211,6 @@ function RemoteCommands({ onSend, log }: { onSend: (target: string, cmd: RemoteC
           <option value="reload_rules">reload rules</option>
           <option value="lookup_http">lookups via http</option>
           <option value="lookup_terminal">lookups via terminal</option>
-          <option value="become_publisher">become publisher</option>
           <option value="resubscribe">resubscribe</option>
         </select>
         <button onClick={() => onSend(target, build())}>Send</button>

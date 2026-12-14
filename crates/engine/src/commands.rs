@@ -2,7 +2,7 @@
 //!
 //! Value: `{"target": ID or "*", "cmd": NAME, "args": {...}, "from": ID}`.
 //! Supported: `reload_rules`, `set_lookup_backend {"backend": "terminal"|"http"}`,
-//! `become_publisher`, `resubscribe`.
+//! `resubscribe`.
 //!
 //! The hub has no authentication in this toy; a real deployment would need
 //! the hub to authorise who may publish to `__CMD`.
@@ -18,7 +18,6 @@ pub const CMD_TOPIC: &str = "__CMD";
 pub enum Command {
     ReloadRules,
     SetLookupBackend { backend: LookupBackendKind },
-    BecomePublisher,
     Resubscribe,
 }
 

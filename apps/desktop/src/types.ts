@@ -29,12 +29,7 @@ export type HubState =
   | { state: "disconnected"; attempt: number; error: string };
 
 export interface PublisherStatus {
-  me: string;
-  is_publisher: boolean;
-  owner: string | null;
-  epoch: number;
   sent: number;
-  skipped: string[];
   last_sent: SentValue[];
 }
 
@@ -42,7 +37,6 @@ export interface RulesStatus {
   path: string;
   loaded_at: number;
   mappings: number;
-  recipes: number;
   errors: string[];
 }
 
@@ -67,7 +61,6 @@ export interface LookupRow {
 export type RemoteCommand =
   | { cmd: "reload_rules" }
   | { cmd: "set_lookup_backend"; args: { backend: Backend } }
-  | { cmd: "become_publisher" }
   | { cmd: "resubscribe" };
 
 export interface CommandLog {
@@ -80,7 +73,6 @@ export interface CommandLog {
 export interface Snapshot {
   me: string;
   topics: TopicRow[];
-  built: SentValue[];
   feed: FeedState;
   feed_stalled: boolean;
   hub: HubState;

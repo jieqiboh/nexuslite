@@ -1,10 +1,13 @@
 /*
- * fakefeed: a tiny, single-threaded fake market data library.
+ * fakefeed.h: the C ABI of the fake market data library.
  *
- * Shape is loosely modelled on vendor C APIs: an opaque session, async
- * subscribe/request calls keyed by a caller-chosen correlation id, and a
- * blocking next_event(timeout) pump. Events are heap-allocated by the
- * library and must be released with ff_free_event().
+ * The library itself is a C++ SDK (vendor.hpp / vendor.cpp). shim.cpp is a
+ * thin C++ layer that implements this header on top of it, so the Rust side
+ * only ever binds plain C: an opaque session, async subscribe/request calls
+ * keyed by a caller-chosen correlation id, and a blocking next_event(timeout)
+ * pump. No C++ exception crosses this boundary; errors are return codes.
+ * Events are heap-allocated by the library and must be released with
+ * ff_free_event().
  *
  * Thread safety: a session is NOT thread-safe. It has no thread affinity,
  * so it may be moved between threads, but only one thread may call into

@@ -61,7 +61,6 @@ tr.stale td { color: var(--warn); }
 .src.live { color: var(--ok); }
 .src.snapshot { color: var(--accent); }
 .src.remote { color: #c792ea; }
-.src.built { color: #f0a868; }
 .src.stale-tag { color: var(--warn); }
 
 .state.active { color: var(--ok); }

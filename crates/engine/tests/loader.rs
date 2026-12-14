@@ -14,14 +14,13 @@ fn worked_example_loads() {
     let r = load_rulebook(&book("toy_rules.xlsx")).unwrap();
     assert_eq!(r.mappings.len(), 3);
     assert_eq!(r.mappings[2].mode, Mode::Snapshot);
-    assert_eq!(r.recipes[0].topic.as_str(), "CALC.SPREAD");
 }
 
 #[test]
 fn bad_rows_file_reports_every_row() {
     let errs = load_rulebook(&book("toy_rules_bad.xlsx")).unwrap_err();
     let text: Vec<String> = errs.iter().map(|e| e.to_string()).collect();
-    for want in ["Market row 3", "Market row 4", "Market row 5", "Composer row 2", "Composer row 3"] {
+    for want in ["Market row 3", "Market row 4", "Market row 5", "Market row 6", "Market row 7"] {
         assert!(text.iter().any(|t| t.starts_with(want)), "missing {want} in {text:#?}");
     }
 }

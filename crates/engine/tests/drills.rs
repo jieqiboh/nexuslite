@@ -76,12 +76,15 @@ fn start_http(port: u16) -> Proc {
 /// Ask the hub for its last value per topic.
 async fn hub_dump(port: u16) -> serde_json::Value {
     let (mut ws, _) = tokio_tungstenite::connect_async(format!("ws://127.0.0.1:{port}/hub")).await.unwrap();
-    ws.send(Message::Text(r#"{"op":"admin","action":"dump"}"#.into())).await.unwrap();
+    ws.send(Message::Text("{\"protocol\":\"json\",\"version\":1}\u{1e}".into())).await.unwrap();
+    ws.send(Message::Text("{\"type\":1,\"target\":\"AdminDump\",\"arguments\":[]}\u{1e}".into())).await.unwrap();
     while let Some(Ok(m)) = ws.next().await {
         if let Message::Text(t) = m {
-            let v: serde_json::Value = serde_json::from_str(&t).unwrap();
-            if v["op"] == "dump" {
-                return v["last"].clone();
+            for record in t.split('\u{1e}').filter(|r| !r.is_empty()) {
+                let v: serde_json::Value = serde_json::from_str(record).unwrap();
+                if v["target"] == "Dump" {
+                    return v["arguments"][0].clone();
+                }
             }
         }
     }
@@ -101,11 +104,8 @@ fn settings(hub_port: u16, workbook: &Path) -> Settings {
     Settings {
         workbook_path: workbook.display().to_string(),
         hub_url: format!("ws://127.0.0.1:{hub_port}/hub"),
-        publish_interval_secs: 1,
         data_path: root().join("data/data.json").display().to_string(),
         stale_after_secs: 1,
-        lease_heartbeat_ms: 200,
-        lease_timeout_ms: 800,
         ..Settings::default()
     }
 }
@@ -155,41 +155,35 @@ async fn one_tick_end_to_end_reaches_the_hub() {
     let port = free_port();
     let _hub = start_hub(port);
     let e = Engine::start(config(settings(port, &temp_rulebook("toy_rules.xlsx", "e2e")), "alice", |_| {})).unwrap();
-    eventually_async("raw, snapshot and built topics on the hub", SECS(10), || async {
+    eventually_async("streamed and snapshot topics on the hub", SECS(10), || async {
         let d = hub_dump(port).await;
-        ["MKT.USSFVF1", "MKT.USSFVF2", "MKT.USSFVF1.YEST", "CALC.SPREAD"].iter().all(|t| d.get(*t).is_some())
-            && d["__PUBLISHER"]["owner"] == "alice"
+        ["MKT.USSFVF1", "MKT.USSFVF2", "MKT.USSFVF1.YEST"].iter().all(|t| d.get(*t).is_some())
     })
     .await;
-    // The built value matches the formula over the cached inputs (within one cycle of movement).
-    let s = e.snapshot();
-    assert!(s.publisher.is_publisher);
-    assert_eq!(s.built.len(), 1);
+    assert!(e.snapshot().publisher.sent >= 3);
     e.shutdown();
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn hub_restart_reconnects_reclaims_and_resends_everything() {
+async fn hub_restart_reconnects_and_resends_everything() {
     if !python_ok() {
         return;
     }
     let port = free_port();
     let hub = start_hub(port);
     let e = Engine::start(config(settings(port, &temp_rulebook("toy_rules.xlsx", "kill")), "alice", |_| {})).unwrap();
-    eventually("publisher", SECS(10), || e.snapshot().publisher.is_publisher).await;
+    eventually("connected", SECS(10), || e.snapshot().hub.is_connected()).await;
 
-    // Kill the hub process: all state (last values, lease) is gone.
+    // Kill the hub process: all its last values are gone.
     drop(hub);
     eventually("hub marked down", SECS(5), || !e.snapshot().hub.is_connected()).await;
-    assert!(!e.snapshot().publisher.is_publisher, "can't be publisher while offline");
 
     let _hub2 = start_hub(port);
     eventually_async("everything resent to the new hub", SECS(15), || async {
         let d = hub_dump(port).await;
-        ["MKT.USSFVF1", "MKT.USSFVF2", "MKT.USSFVF1.YEST", "CALC.SPREAD"].iter().all(|t| d.get(*t).is_some())
+        ["MKT.USSFVF1", "MKT.USSFVF2", "MKT.USSFVF1.YEST"].iter().all(|t| d.get(*t).is_some())
     })
     .await;
-    assert!(e.snapshot().publisher.is_publisher);
     e.shutdown();
 }
 
@@ -261,7 +255,6 @@ async fn rulebook_v2_adds_and_removes_subscriptions_without_restart() {
     .await;
     // corr_id 1 kept, 2 dropped, 3 new: an unchanged row is not resubscribed.
     assert_eq!(e.snapshot().subscriptions.iter().map(|r| r.corr_id).collect::<Vec<_>>(), vec![1, 3]);
-    eventually("new recipe built", SECS(5), || e.snapshot().built.iter().any(|b| b.topic == Topic::from("CALC.DAYCHG"))).await;
     e.shutdown();
 }
 
@@ -282,34 +275,6 @@ async fn bad_rulebook_is_rejected_and_previous_rules_stay() {
     assert_eq!(s.subscriptions.len(), 2);
     assert!(s.rules.errors.len() >= 5, "{:?}", s.rules.errors);
     e.shutdown();
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn two_instances_one_publisher_takeover_and_failover() {
-    if !python_ok() {
-        return;
-    }
-    let port = free_port();
-    let _hub = start_hub(port);
-    let wb = temp_rulebook("toy_rules.xlsx", "lease");
-    let a = Engine::start(config(settings(port, &wb), "alice", |_| {})).unwrap();
-    eventually("alice publisher", SECS(10), || a.snapshot().publisher.is_publisher).await;
-    let b = Engine::start(config(settings(port, &wb), "bob", |_| {})).unwrap();
-    eventually("bob sees alice", SECS(5), || b.snapshot().publisher.owner.as_deref() == Some("alice")).await;
-    tokio::time::sleep(Duration::from_secs(1)).await;
-    assert!(a.snapshot().publisher.is_publisher && !b.snapshot().publisher.is_publisher);
-
-    // "Become publisher" on bob.
-    b.become_publisher();
-    eventually("bob takes over", SECS(5), || b.snapshot().publisher.is_publisher && !a.snapshot().publisher.is_publisher).await;
-    tokio::time::sleep(Duration::from_secs(1)).await;
-    assert!(b.snapshot().publisher.is_publisher && !a.snapshot().publisher.is_publisher, "stable after takeover");
-
-    // Bob dies; alice takes over after the lease times out.
-    b.shutdown();
-    drop(b);
-    eventually("alice fails over", SECS(5), || a.snapshot().publisher.is_publisher).await;
-    a.shutdown();
 }
 
 #[tokio::test(flavor = "multi_thread")]

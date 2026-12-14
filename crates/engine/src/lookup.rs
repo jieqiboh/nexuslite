@@ -314,7 +314,6 @@ mod tests {
     fn rules() -> Rules {
         Rules {
             mappings: vec![Mapping { ticker: "A".into(), field: "PX_YEST_CLOSE".into(), topic: "T.A".into(), mode: Mode::Snapshot }],
-            recipes: vec![],
         }
     }
 
