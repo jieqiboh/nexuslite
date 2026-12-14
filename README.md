@@ -9,6 +9,42 @@ Every outside system is a fake under my control, each with failure switches, so 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): components, threads, one tick end to end (mermaid diagram)
 - [docs/DESIGN.md](docs/DESIGN.md): the design decisions and why
 
+## At a glance
+
+```mermaid
+flowchart LR
+    XL[("Rulebook<br/>(Excel)")]
+    FEED["Market feed<br/>(C library)"]
+    HTTP["HTTP lookup<br/>service"]
+    HUB[("Pub/sub hub<br/>(WebSocket)")]
+
+    subgraph APP["nexuslite instance"]
+        direction LR
+        FFI["FFI wrapper<br/>+ market thread"]
+        RULES["Rules loader<br/>+ subscription diff"]
+        LOOK["Lookup client"]
+        CACHE[("Value cache")]
+        PUB["Publisher<br/>+ lease"]
+        HC["Hub client"]
+        UI["Desktop UI<br/>(Tauri + React)"]
+    end
+
+    FEED -- ticks --> FFI
+    XL -- reload --> RULES
+    RULES -- subscribe / unsubscribe --> FFI
+    FFI -- latest values --> CACHE
+    HTTP --> LOOK
+    LOOK -- snapshots --> CACHE
+    CACHE -- changed --> PUB
+    PUB -- publish --> HC
+    HC <--> HUB
+    HC -- other publishers' values --> CACHE
+    CACHE --> UI
+    UI -- commands --> PUB
+```
+
+Inputs come in on the left, everything meets in the value cache, and only the publisher sends to the hub.
+
 ## Layout
 
 ```
