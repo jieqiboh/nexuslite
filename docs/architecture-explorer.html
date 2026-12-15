@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>nexuslite Architecture Explorer</title>
+<style>
+:root {
+  --bg: #0d1424; --bg2: #121b2f; --panel: #16213a; --panel2: #1b2844; --line: #2a3a5c;
+  --text: #e6ecf7; --muted: #9aa8c4; --accent: #6ea8ff; --code: #22304f;
+  --ext: #e0a84f; --eng: #6ea8ff; --ui: #c8e05a; --hot: #ff6b6b;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text);
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+header { padding: 18px 28px 0; border-bottom: 1px solid var(--line); background: var(--bg2); position: sticky; top: 0; z-index: 5; }
+header h1 { display: inline; font-size: 26px; font-weight: 800; margin: 0 14px 0 0; }
+header .sub { color: var(--accent); font-size: 13px; }
+nav { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 14px; padding-bottom: 10px; }
+nav a { color: var(--muted); text-decoration: none; padding: 7px 14px; border-radius: 6px; border: 1px solid transparent; font-size: 15px; font-weight: 600; }
+nav a:hover { color: var(--text); background: var(--panel); }
+nav a.on { color: #fff; background: #22355e; border-color: var(--accent); }
+main { padding: 22px 28px 60px; max-width: 1500px; }
+section { display: none; }
+section.on { display: block; }
+.grid { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); align-items: start; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 20px; }
+.card h2 { font-size: 21px; font-weight: 700; margin: 0 0 14px; padding-bottom: 10px; border-bottom: 2px solid var(--accent); color: #ffffff; }
+.card h3 { font-size: 15px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--accent); margin: 20px 0 8px; padding-left: 10px; border-left: 3px solid var(--accent); }
+th { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: #c9d4ea !important; background: var(--panel2); }
+.note { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 18px; margin-bottom: 18px; }
+code { font-family: var(--mono); font-size: 12.5px; background: var(--code); padding: 1px 5px; border-radius: 4px; }
+pre { font-family: var(--mono); font-size: 12.5px; background: var(--code); padding: 12px 14px; border-radius: 8px; overflow-x: auto; margin: 8px 0; line-height: 1.55; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th { text-align: left; color: var(--muted); font-weight: 600; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+td { padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+td:first-child { white-space: nowrap; }
+a.src { color: var(--accent); font-size: 13px; }
+ul { margin: 6px 0; padding-left: 20px; }
+li { margin: 3px 0; }
+.filter { background: var(--panel2); border: 1px solid var(--line); color: var(--text); padding: 7px 12px; border-radius: 6px; margin-bottom: 12px; width: 260px; font: inherit; }
+.sev { display: inline-block; padding: 0 10px; border-radius: 12px; font-size: 12px; border: 1px solid; }
+.sev.med { color: var(--ext); border-color: var(--ext); }
+.sev.low { color: #7fd1b9; border-color: #7fd1b9; }
+.tag { display: inline-block; padding: 0 8px; border-radius: 10px; font-size: 11px; border: 1px solid #7fd1b9; color: #7fd1b9; }
+.legend span { margin-right: 16px; font-size: 13px; }
+.legend i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.mapwrap { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 18px; align-items: start; margin-top: 10px; }
+svg.map { width: 100%; height: auto; background: var(--bg2); border: 1px solid var(--line); border-radius: 10px; }
+svg .col { fill: #ffffff06; stroke: var(--line); }
+svg .coltitle { fill: var(--muted); font-size: 10px; letter-spacing: .06em; }
+svg .box rect { stroke-width: 1.6; rx: 7; cursor: pointer; transition: opacity .2s; }
+svg .box text { pointer-events: none; text-anchor: middle; }
+svg .box .t { fill: var(--text); font-size: 12.5px; font-weight: 600; }
+svg .box .s { fill: var(--muted); font-size: 9.5px; }
+svg .box.ext rect { fill: #2b2416; stroke: var(--ext); }
+svg .box.eng rect { fill: #17264a; stroke: var(--eng); }
+svg .box.ui rect { fill: #24300f; stroke: var(--ui); }
+svg .box.sel rect, svg .box.hot rect { stroke: var(--hot); stroke-width: 2.6; }
+svg .box.dim { opacity: .3; }
+svg .edge { fill: none; stroke: #5b6f98; stroke-width: 1.3; transition: opacity .2s; }
+svg .edge.ctl { stroke-dasharray: 5 4; display: none; }
+svg .edge.ctl.show { display: inline; }
+svg .edge.lit { stroke: var(--hot); stroke-width: 2.2; }
+svg .edge.dim { opacity: .15; }
+svg .elabel { fill: #b8c4dc; font-size: 9.5px; text-anchor: middle; pointer-events: none; }
+svg .elabel.dim { opacity: .15; }
+svg .elabel.ctl { display: none; }
+svg .elabel.ctl.show { display: inline; }
+svg .boundary { fill: none; stroke: #6ea8ff88; stroke-dasharray: 4 3; }
+.side { position: sticky; top: 130px; }
+.side h2 { margin-top: 0; }
+.flowbtns { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.btn { background: var(--panel2); color: var(--text); border: 1px solid var(--line); padding: 7px 14px; border-radius: 7px; cursor: pointer; font: inherit; font-size: 14px; }
+.btn:hover { border-color: var(--accent); }
+.btn.on { border-color: var(--accent); background: #22355e; }
+.steps { max-height: 560px; overflow-y: auto; }
+.step { border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; margin: 8px 0; cursor: pointer; display: grid; grid-template-columns: 26px 1fr; }
+.step b { display: block; }
+.step .n { color: var(--accent); font-weight: 700; }
+.step.on { border-color: var(--accent); background: #1d2c50; }
+.muted { color: var(--muted); }
+@media (max-width: 1000px) { .mapwrap { grid-template-columns: 1fr; } .side { position: static; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>nexuslite - Architecture Explorer</h1>
+  <span class="sub">Tauri v2 desktop app (Rust + React) over a C++ vendor SDK. Content = code read. Last updated 2026-12-15.</span>
+  <nav id="nav"></nav>
+</header>
+<main>
+
+<section id="overview">
+  <div class="grid">
+    <div class="card">
+      <h2>What is it?</h2>
+      <p>A small <b>desktop app</b> that configures and publishes market data. A fake vendor SDK (C++) streams prices; the app maps them to hub topics using an <b>Excel rulebook</b> and publishes them to a <b>SignalR hub</b>. Other instances can send it <b>remote commands</b> through the same hub.</p>
+      <p>Every outside system is a fake under our control, each with failure switches, so failure paths can be drilled and tested.</p>
+    </div>
+    <div class="card">
+      <h2>Key ideas</h2>
+      <ul>
+        <li><b>Rust owns all state.</b> The UI is a view: typed commands in, a payload-less <code>changed</code> event out, then it refetches one snapshot.</li>
+        <li><b>One thread owns the vendor session.</b> It is not thread-safe, so everything else talks to it by channel.</li>
+        <li><b>One value cache, three writers</b> (Live, Snapshot, Remote), <b>one sender</b> to the hub (the publisher).</li>
+        <li><b>Immutable <code>Rules</code> in <code>watch&lt;Arc&lt;Rules&gt;&gt;</code></b>: parse, validate, then swap. A bad file never replaces good rules.</li>
+        <li><b>Subscription diff.</b> A rulebook edit only subscribes or unsubscribes what changed.</li>
+        <li><b>Drop, don't queue.</b> Publishes while disconnected are dropped; the publisher resends current values on reconnect.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h2>Layout</h2>
+<pre>fakefeed/        vendor SDK (C++) + thin shim (C ABI)
+crates/feed/     only crate with unsafe: Session over the C ABI
+crates/engine/   market thread, manager, cache, rules,
+                 lookups, hub client, publisher, commands
+apps/desktop/    Tauri v2 (src-tauri) + React/TS (src)
+fakes/           fakehub.py, fakehttp.py
+rulebooks/       toy_rules(.xlsx, _v2, _bad)
+settings.json    only state saved between runs</pre>
+    </div>
+  </div>
+  <p class="muted" style="margin-top:18px">Use <b>Map</b> to click components, <b>Flows</b> to follow a tick / reload / command / reconnect, and the other tabs for details.</p>
+</section>
+
+<section id="map">
+  <div class="legend"><span><i style="background:var(--ext)"></i>Outside systems (fakes)</span><span><i style="background:var(--eng)"></i>Engine (Rust)</span><span><i style="background:var(--ui)"></i>The screen (React + Tauri)</span><span class="muted">Click a box. Arrows show the direction data flows. Dashed lines are control paths, shown only for the box you click.</span></div>
+  <div class="mapwrap">
+    <div id="mapHost"></div>
+    <div class="card side" id="mapInfo"><p class="muted">Click a box on the map to see what it is and what it does.</p></div>
+  </div>
+</section>
+
+<section id="flows">
+  <div class="flowbtns" id="flowBtns"></div>
+  <div class="mapwrap">
+    <div id="flowHost"></div>
+    <div class="card side">
+      <div class="flowbtns"><button class="btn" id="prev">&larr; Prev</button><button class="btn" id="next">Next &rarr;</button><button class="btn" id="play">Play</button></div>
+      <div class="steps" id="steps"></div>
+    </div>
+  </div>
+</section>
+
+<section id="conc">
+  <div class="note">One <code>std::thread</code> for the vendor session; everything else is a Tokio task. Shared state is either an <code>Arc&lt;Mutex&gt;</code> / <code>RwLock</code> held only for a map operation (never across <code>.await</code>), a <code>watch</code> channel, or a message channel.</div>
+  <div class="card">
+    <h2>Threads and tasks</h2>
+    <table><thead><tr><th>What</th><th>Runs on</th><th>Talks through</th></tr></thead><tbody>
+      <tr><td><b>Market data thread</b></td><td>its own std::thread (session not thread-safe, calls block)</td><td>std mpsc commands in; tokio mpsc ticks + events out; watch&lt;FeedState&gt;</td></tr>
+      <tr><td><b>Subscription manager</b></td><td>Tokio task</td><td>tick channel, watch&lt;Arc&lt;Rules&gt;&gt;, market events, resubscribe channel</td></tr>
+      <tr><td><b>Lookup client</b></td><td>Tokio task</td><td>watch&lt;Arc&lt;Rules&gt;&gt;, Notify (refetch), oneshot replies from the market thread, HTTP</td></tr>
+      <tr><td><b>Rulebook watcher</b></td><td>Tokio task</td><td>polls mtime + size, swaps into watch&lt;Arc&lt;Rules&gt;&gt;</td></tr>
+      <tr><td><b>SignalR client</b></td><td>Tokio task</td><td>WebSocket; watch&lt;HubState&gt;; system topics to an mpsc</td></tr>
+      <tr><td><b>Publisher</b></td><td>Tokio task</td><td>cache "changed" mpsc, watch&lt;HubState&gt;, watch&lt;Arc&lt;Rules&gt;&gt;</td></tr>
+      <tr><td><b>System router</b></td><td>Tokio task</td><td>SystemMsg mpsc; runs __CMD commands addressed to this instance</td></tr>
+      <tr><td><b>UI "changed" forwarder</b></td><td>Tauri async task</td><td>watch&lt;u64&gt; cache version + 1 s heartbeat, emit "changed"</td></tr>
+    </tbody></table>
+  </div>
+  <div class="card" style="margin-top:18px">
+    <h2>Channels and shared state</h2>
+    <table><thead><tr><th>Item</th><th>Type</th><th>Why this type</th></tr></thead><tbody>
+      <tr><td>Market commands</td><td><code>std::sync::mpsc</code></td><td>receiver is a plain thread; drained with <code>try_recv</code> between 50 ms polls</td></tr>
+      <tr><td>Ticks, market events</td><td><code>tokio::mpsc::unbounded</code></td><td><code>send</code> never blocks the market thread</td></tr>
+      <tr><td>Terminal lookup reply</td><td><code>oneshot</code></td><td>one answer per request; the caller awaits it with a 5 s timeout</td></tr>
+      <tr><td>Rules</td><td><code>watch&lt;Arc&lt;Rules&gt;&gt;</code></td><td>readers only need the latest; an Arc clone, no lock</td></tr>
+      <tr><td>Feed / hub state</td><td><code>watch&lt;FeedState&gt;</code>, <code>watch&lt;HubState&gt;</code></td><td>latest state; the publisher wakes on hub connect</td></tr>
+      <tr><td>Value cache</td><td><code>RwLock&lt;HashMap&lt;Topic, CacheEntry&gt;&gt;</code></td><td>held for one map operation, never across <code>.await</code></td></tr>
+      <tr><td>Changed topics</td><td><code>mpsc::unbounded&lt;Topic&gt;</code></td><td>cache to publisher; the publisher dedups</td></tr>
+      <tr><td>UI version</td><td><code>watch&lt;u64&gt;</code></td><td>bumps on every put/remove; the UI only needs "something changed"</td></tr>
+      <tr><td>Subscription table</td><td><code>Arc&lt;Mutex&lt;Table&gt;&gt;</code></td><td>owned by the manager; a read-only view for the UI</td></tr>
+      <tr><td>Poisoned locks</td><td><code>unwrap_or_else(|e| e.into_inner())</code></td><td>a panic elsewhere does not cascade</td></tr>
+    </tbody></table>
+  </div>
+</section>
+
+<section id="ffi">
+  <div class="grid">
+    <div class="card">
+      <h2>Three layers</h2>
+<pre>Vendor SDK   vendor.hpp/.cpp   C++ classes, throws fakevendor::Exception
+    |
+Shim         shim.cpp          extern "C", guarded(): catches everything
+    |                          returns int codes + heap-copied events
+Feed crate   crates/feed       safe Session: only crate with `unsafe`</pre>
+      <h3>Ownership rules</h3>
+      <ul>
+        <li>Strings to C are <code>CString</code>s that outlive the call; C copies what it keeps (<code>ff_init</code>).</li>
+        <li>Each <code>ff_event*</code> is copied into Rust values and freed <b>exactly once</b> by an <code>EventGuard</code> in <code>Drop</code>, even if copying panics.</li>
+        <li>The session pointer is freed once, in <code>Session::drop</code> (<code>ff_terminate</code>).</li>
+        <li><code>Session</code> is <code>Send</code> but <b>not</b> <code>Sync</code>; every method takes <code>&amp;mut self</code>, so the compiler enforces one caller at a time.</li>
+        <li>No C++ exception crosses the boundary: unwinding into Rust is undefined behaviour.</li>
+        <li>A string with an interior NUL is rejected as <code>InvalidArg</code>, never cut short.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h2>C ABI (fakefeed.h)</h2>
+      <table><thead><tr><th>Function</th><th>Purpose</th></tr></thead><tbody>
+        <tr><td><code>ff_init(opts, &amp;out)</code></td><td>open a session; copies instruments and options</td></tr>
+        <tr><td><code>ff_subscribe</code> / <code>ff_unsubscribe</code></td><td>by corr_id; duplicate and not-found codes</td></tr>
+        <tr><td><code>ff_request(corr_id, ticker, field)</code></td><td>one-shot lookup; answer arrives as a Response event</td></tr>
+        <tr><td><code>ff_next_event(timeout_ms, &amp;out)</code></td><td>blocks up to the timeout; returns a heap ff_event</td></tr>
+        <tr><td><code>ff_free_event(ev)</code></td><td>frees text + struct (caller must call once)</td></tr>
+        <tr><td><code>ff_terminate(session)</code></td><td>deletes the session</td></tr>
+        <tr><td><code>ff_error_text(code)</code></td><td>static strings; codes: invalid arg, no memory, session down, unknown security, quota exceeded, duplicate id, not found, not numeric</td></tr>
+      </tbody></table>
+      <h3>The event struct</h3>
+<pre>typedef struct ff_event {
+    int32_t  type;     /* DATA, RESPONSE, SESSION_STATUS, TIMEOUT */
+    int32_t  status;   /* FF_OK or FF_ERR_* */
+    uint64_t corr_id;  /* 0 for session-wide events */
+    double   value;    /* NaN when not numeric */
+    int64_t  ts_ms;    /* source timestamp, epoch ms */
+    char    *text;     /* heap string or NULL */
+} ff_event;</pre>
+      <h3>Correlation ids</h3>
+      <p>Caller-chosen, echoed on every event. <code>0</code> is reserved for session-wide events. Subscriptions start at 1; lookups start at <code>1 &lt;&lt; 40</code>, so the two never collide.</p>
+    </div>
+  </div>
+</section>
+
+<section id="hub">
+  <div class="grid">
+    <div class="card">
+      <h2>SignalR JSON hub protocol (subset)</h2>
+<pre>handshake  client -&gt; hub  {"protocol":"json","version":1}
+           hub -&gt; client  {}   (or {"error":"..."})
+invoke     client -&gt; hub  {"type":1,"target":"Subscribe","arguments":[T]}
+                          {"type":1,"target":"Unsubscribe","arguments":[T]}
+                          {"type":1,"target":"Publish","arguments":[T,V,ts]}
+           hub -&gt; client  {"type":1,"target":"ReceiveValue","arguments":[T,V,ts,from]}
+keepalive  both ways      {"type":6}
+close      hub -&gt; client  {"type":7,"error":"..."}
+each record ends with the separator \x1e</pre>
+      <p>No invocation ids, WebSockets transport only (no negotiate step), JSON only. The hub keeps the last value per topic and replays it on subscribe; a publish goes to every <i>other</i> subscriber.</p>
+    </div>
+    <div class="card">
+      <h2>Client behaviour (hub.rs)</h2>
+      <table><thead><tr><th>Aspect</th><th>Behaviour</th></tr></thead><tbody>
+        <tr><td><b>Connect</b></td><td>3 s timeout; handshake 3 s timeout</td></tr>
+        <tr><td><b>Reconnect</b></td><td>backoff 250 ms &lt;&lt; min(attempt, 6), cap 10 s, + jitter from the clock (no rand dependency)</td></tr>
+        <tr><td><b>Resubscribe</b></td><td>all tracked topics after every connect; hub replays last values</td></tr>
+        <tr><td><b>Keep-alive</b></td><td>ping every 5 s; 15 s without any frame = dead connection</td></tr>
+        <tr><td><b>Publish</b></td><td>fails fast with NotConnected; dropped while offline, never queued</td></tr>
+        <tr><td><b>Freshness</b></td><td>local receive time per topic (<code>HubHandle::freshness</code>)</td></tr>
+        <tr><td><b>Routing</b></td><td>"__*" topics to the system channel; numeric values to the cache as Remote; non-numeric ignored</td></tr>
+        <tr><td><b>Framing</b></td><td>one WebSocket frame may carry several records, split on \x1e</td></tr>
+      </tbody></table>
+    </div>
+  </div>
+  <div class="grid" style="margin-top:18px">
+    <div class="card">
+      <h2>Hub client state machine</h2>
+<pre>Connecting{attempt} --ok--&gt; Connected{since,connects} --lost--&gt; Disconnected{attempt,error}
+        ^                                                                  |
+        +------------------------- after backoff --------------------------+</pre>
+      <p>The publisher watches this state. On every transition to Connected it clears its last-sent map and publishes every current rulebook value.</p>
+    </div>
+    <div class="card">
+      <h2>Publisher (publisher.rs)</h2>
+      <ul>
+        <li>The only code that sends values to the hub.</li>
+        <li>Woken by the cache's "changed" channel; sends only rulebook topics, and only if the value differs from its last-sent map.</li>
+        <li>Values from other instances (Remote) are not echoed back, because they are not rulebook topics.</li>
+        <li>On a rulebook change it forgets last-sent values for removed topics.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="rules">
+  <div class="grid">
+    <div class="card">
+      <h2>Rulebook: Excel "Market" sheet</h2>
+      <p>Columns found by <b>header name</b> (case-insensitive): <code>Ticker</code> <code>Field</code> <code>Topic</code> <code>Mode</code>. Mode is <code>stream</code> (to the subscription manager) or <code>snapshot</code> (to the lookup client).</p>
+<pre>Ticker               Field          Topic             Mode
+USSFVF1 TRSO Curncy  LAST_PRICE     MKT.USSFVF1       stream
+USSFVF2 TRSO Curncy  LAST_PRICE     MKT.USSFVF2       stream
+USSFVF1 TRSO Curncy  PX_YEST_CLOSE  MKT.USSFVF1.YEST  snapshot</pre>
+      <h3>Validation (collects every problem with its row)</h3>
+      <ul>
+        <li>Ticker, Field, Topic must be non-empty; fully blank rows skipped.</li>
+        <li>Mode must be <code>stream</code> or <code>snapshot</code>.</li>
+        <li>Topic may not start with the reserved <code>__</code> prefix.</li>
+        <li>No duplicate topics; no duplicate stream (ticker, field).</li>
+        <li>Missing column or sheet, unreadable file: reported under <code>file</code>.</li>
+      </ul>
+      <h3>Load pipeline</h3>
+<pre>watch_file (poll 500 ms: mtime + size)
+  -&gt; stable for one extra poll? -&gt; reload()
+  -&gt; parse -&gt; validate -&gt; Rules::build
+       ok:    swap() -&gt; watch::send_replace(Arc&lt;Rules&gt;), errors cleared
+       error: keep old rules, RulesStatus.errors = list</pre>
+      <p>Reload also runs from the UI (<code>reload_rules</code>) and from the remote command <code>reload_rules</code>.</p>
+    </div>
+    <div class="card">
+      <h2>Subscription diff (pure function)</h2>
+      <p>Subscriptions are keyed by <code>(ticker, field)</code>. The topic is only routing.</p>
+      <table><thead><tr><th>Case</th><th>Condition</th><th>Action</th></tr></thead><tbody>
+        <tr><td><code>add</code></td><td>(ticker, field) in the rulebook, not followed yet</td><td>new corr_id, Pending, market.subscribe</td></tr>
+        <tr><td><code>remove</code></td><td>followed (ticker, field) no longer in the rulebook</td><td>market.unsubscribe, cache entry removed</td></tr>
+        <tr><td><code>change</code></td><td>same (ticker, field), new topic</td><td>re-route only; cached value moved to the new topic; no resubscribe</td></tr>
+        <tr><td><code>field change</code></td><td>same ticker, different field</td><td>remove + add</td></tr>
+      </tbody></table>
+      <p>Unchanged rows are not resubscribed, so a rulebook edit does not cause gaps or repeated initial values on the hub. Tests cover each case in <code>manager.rs</code>.</p>
+      <h3>Lookups (snapshot rows)</h3>
+      <ul>
+        <li>Cache-first with a TTL (default 60 s); the refresh loop wakes on rule change, backend switch, or every ttl/4.</li>
+        <li>One trait, two backends: <code>TerminalBackend</code> (through the market thread) and <code>HttpBackend</code> (<code>GET /bdp?tickers=..&amp;flds=..</code>, 3 s timeout).</li>
+        <li>The active backend sits behind <code>RwLock&lt;Arc&lt;dyn LookupBackend&gt;&gt;</code>; switching refetches everything and saves to <code>settings.json</code>.</li>
+        <li>A failed lookup keeps the previous value and records the error on its row.</li>
+        <li>Snapshot timestamps are the fetch time; snapshots never go stale on the stream clock.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="tauri">
+  <div class="grid">
+    <div class="card">
+      <h2>Tauri commands (apps/desktop/src-tauri/src/main.rs)</h2>
+      <table><thead><tr><th>Command / event</th><th>Args</th><th>Returns</th><th>Notes</th></tr></thead><tbody>
+        <tr><td><code>get_snapshot</code></td><td>-</td><td>Snapshot</td><td>everything the UI shows, in one consistent read</td></tr>
+        <tr><td><code>set_lookup_backend</code></td><td>backend: terminal|http</td><td>()</td><td>switch and refetch; saved to settings.json</td></tr>
+        <tr><td><code>reload_rules</code></td><td>-</td><td>Result&lt;(), Vec&lt;String&gt;&gt;</td><td>manual reload; errors listed per row</td></tr>
+        <tr><td><code>send_command</code></td><td>target, command</td><td>Result&lt;(), String&gt;</td><td>publish to __CMD; error if the hub is down</td></tr>
+        <tr><td>event <code>"changed"</code></td><td>no payload</td><td>-</td><td>UI calls get_snapshot</td></tr>
+      </tbody></table>
+    </div>
+    <div class="card">
+      <h2>The "changed" loop</h2>
+<pre>cache.version (watch&lt;u64&gt;) bumps on every put/remove
+  + 1 s heartbeat (so ages keep moving)
+    -&gt; emit "changed" (no payload)
+    -&gt; sleep 100 ms              (max 10/s)
+UI: refresh() { if inFlight return; snap = get_snapshot() }</pre>
+      <p>A slow UI cannot fall behind a stream of events: it never queues payloads, it just refetches a consistent <code>Snapshot</code>.</p>
+      <h3>Snapshot contents</h3>
+      <p><code>me, topics[], feed, feed_stalled, hub, publisher, rules, subscriptions[], lookups[], lookup_backend, commands[], late_ticks</code></p>
+      <h3>Staleness (computed on read)</h3>
+      <p>Topic age &gt; <code>stale_after_secs</code> (10) means stale, except <code>Snapshot</code> entries (TTL instead). <code>feed_stalled</code> = feed Up, at least one Live topic, and all Live topics stale.</p>
+    </div>
+  </div>
+</section>
+
+<section id="data">
+  <div class="grid">
+    <div class="card">
+      <h2>What survives a restart</h2>
+      <p>Only the <b>Excel rulebook</b> and <code>settings.json</code>. Everything else (cache, subscriptions, last-sent map, command log) is rebuilt.</p>
+      <h3>settings.json (all fields default if absent)</h3>
+      <table><thead><tr><th>Field</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
+        <tr><td><code>workbook_path</code></td><td>rulebooks/toy_rules.xlsx</td><td>rulebook to load and watch</td></tr>
+        <tr><td><code>hub_url</code></td><td>ws://127.0.0.1:9000/hub</td><td>SignalR hub</td></tr>
+        <tr><td><code>lookup_backend</code></td><td>terminal</td><td>terminal | http</td></tr>
+        <tr><td><code>http_url</code></td><td>http://127.0.0.1:9100</td><td>HTTP lookup service</td></tr>
+        <tr><td><code>data_path</code></td><td>data/data.json</td><td>fake terminal reference data</td></tr>
+        <tr><td><code>lookup_ttl_secs</code></td><td>60</td><td>snapshot validity before refetch</td></tr>
+        <tr><td><code>stale_after_secs</code></td><td>10</td><td>age after which a Live/Remote topic is stale</td></tr>
+      </tbody></table>
+    </div>
+    <div class="card">
+      <h2>Value cache entry</h2>
+<pre>CacheEntry { value: f64, timestamp: i64 (epoch ms), source }
+source = Live      streamed tick   (timestamp = source time)
+       | Snapshot  one-shot lookup (timestamp = fetch time)
+       | Remote    another instance's value from the hub</pre>
+      <ul>
+        <li><code>RwLock&lt;HashMap&lt;Topic, CacheEntry&gt;&gt;</code>; never held across <code>.await</code>.</li>
+        <li><code>put</code> refreshes the timestamp even when the value is unchanged, so age = last confirmation.</li>
+        <li>Every <code>put</code> sends the topic to the publisher (unbounded mpsc) and bumps the UI version.</li>
+        <li>System topics (<code>__*</code>) are never cached (debug_assert).</li>
+      </ul>
+      <p>Settings are written <b>to a temp file, then renamed</b>, so a crash cannot leave a torn file. Only the lookup backend is changed at runtime.</p>
+    </div>
+  </div>
+</section>
+
+<section id="const">
+  <div class="note">Every timing, size and protocol constant, read from the code. <b>Settings</b> rows can be changed in <code>settings.json</code>; the others are compiled in. Line numbers are links to the file.</div>
+  <input class="filter" placeholder="Filter (e.g. timeout, backoff)" data-table="constTable">
+  <div class="card"><table id="constTable"><thead><tr><th>Constant</th><th>Value</th><th>What it controls</th><th>Where</th></tr></thead><tbody></tbody></table></div>
+</section>
+
+<section id="fail">
+  <div class="note">Failure switches and how the app responds. Most are covered by the fault drills in <code>crates/engine/tests/drills.rs</code> (they skip themselves if Python or <code>websockets</code> is missing).</div>
+  <input class="filter" placeholder="Filter..." data-table="failTable">
+  <div class="card"><table id="failTable"><thead><tr><th>Scenario</th><th>Switch</th><th>Response</th><th>Drill test</th></tr></thead><tbody></tbody></table></div>
+  <div class="card" style="margin-top:18px">
+    <h2>Startup order (Engine::start)</h2>
+    <ol>
+      <li>Load <code>settings.json</code> (defaults if missing); resolve paths relative to it; instance id from <code>NEXUSLITE_ID</code>.</li>
+      <li>Create the value cache and its "changed" channel.</li>
+      <li>Load the rulebook once (a missing or bad file means empty rules plus an error in the status).</li>
+      <li>Spawn the market thread; create the subscription manager.</li>
+      <li>Create the lookup client with both backends.</li>
+      <li>Spawn the hub client and subscribe to <code>__CMD</code>.</li>
+      <li>Spawn tasks: manager, lookup loop, rulebook watcher, publisher, system router.</li>
+      <li>Tauri registers the 4 commands and starts the "changed" forwarder. On window close, <code>shutdown()</code> aborts the tasks, closes the hub and joins the market thread.</li>
+    </ol>
+  </div>
+</section>
+
+<section id="cmd">
+  <div class="grid">
+    <div class="card">
+      <h2>Remote commands over <code>__CMD</code></h2>
+<pre>{"target":"*"|ID, "from":ID, "cmd":NAME, "args":{...}}</pre>
+      <table><thead><tr><th>cmd</th><th>args</th><th>effect</th></tr></thead><tbody>
+        <tr><td><code>reload_rules</code></td><td>-</td><td>re-read the rulebook; "rejected: ..." if invalid</td></tr>
+        <tr><td><code>set_lookup_backend</code></td><td>{"backend":"terminal"|"http"}</td><td>switch, refetch, persist</td></tr>
+        <tr><td><code>resubscribe</code></td><td>-</td><td>unsubscribe all and subscribe again under fresh corr_ids</td></tr>
+      </tbody></table>
+      <p>Only the targeted instance (or all, with <code>*</code>) runs a command. Each result is logged (last 20) and shown in the UI. Sending = <code>hub.publish("__CMD", envelope)</code>; fails fast with "hub not connected".</p>
+    </div>
+    <div class="card">
+      <h2>System topics</h2>
+      <p>Topics starting <code>__</code> are routed by the hub client to a separate channel (<code>SystemMsg</code>) and handled by the Engine's system router task. They never reach the cache, and rulebooks cannot use the prefix.</p>
+      <h3>Security note</h3>
+      <p>The fake hub has no authentication, so anyone connected can publish to <code>__CMD</code>. A real hub must authorise that.</p>
+    </div>
+  </div>
+</section>
+
+<section id="weak">
+  <div class="note">Known limits (from docs/DESIGN.md) plus things noticed while reading the code. Items marked <span class="tag">noted</span> are inferences from the code, not documented.</div>
+  <div class="card"><table><thead><tr><th>Severity</th><th>Item</th><th>Detail</th></tr></thead><tbody id="weakBody"></tbody></table></div>
+</section>
+
+<section id="gloss">
+  <input class="filter" placeholder="Filter glossary..." data-table="glossTable">
+  <div class="card"><table id="glossTable"><thead><tr><th>Term</th><th>Meaning</th></tr></thead><tbody></tbody></table></div>
+</section>
+
+</main>
+
+<script>
+const TABS = [["overview","Overview"],["map","Map"],["flows","Flows"],["conc","Concurrency"],["ffi","FFI"],["hub","Hub / SignalR"],["rules","Rules & lookups"],["tauri","Tauri boundary"],["data","State & persistence"],["const","Constants"],["fail","Failures & startup"],["cmd","Remote commands"],["weak","Known limits"],["gloss","Glossary"]];
+
+/* ---------- map model ---------- */
+const COLS = ["1. OUTSIDE (FAKES)","2. CONNECTORS","3. LOGIC","4. MEMORY","5. PUBLISHING","6. SCREEN"];
+const COLX = [20, 215, 410, 605, 800, 995], COLW = 180, BW = 172, BH = 44;
+const NODES = {
+  sdk:   {c:0, y:50,  k:"ext", t:"Vendor SDK (C++)", s:"vendor.cpp, fake ticks",
+          d:"A fake vendor C++ SDK: classes, exceptions, a blocking nextEvent() pump. Streams a random walk for each (ticker, field), answers one-shot lookups, and has failure switches: die, stall, quota.", f:"fakefeed/vendor.hpp, vendor.cpp"},
+  shim:  {c:0, y:120, k:"ext", t:"C++ shim", s:"C ABI, guarded()",
+          d:"Thin C++ layer implementing fakefeed.h. Converts C strings and structs, runs every call inside guarded() so no exception crosses into Rust, and hands events out as heap copies freed with ff_free_event.", f:"fakefeed/shim.cpp, fakefeed.h"},
+  http:  {c:0, y:215, k:"ext", t:"fakehttp", s:"snapshots only (Python)",
+          d:"Reference data over HTTP: GET /bdp?tickers=..&flds=.. returns {data:[{ticker, field, value|error}]}. Switches: --delay-ms, --fail-every, --unknown. No streaming.", f:"fakes/fakehttp.py"},
+  hub:   {c:0, y:330, k:"ext", t:"fakehub", s:"SignalR JSON hub (Python)",
+          d:"A topic hub speaking the SignalR JSON hub protocol. Keeps the last value per topic, replays it on subscribe, forwards a publish to every other subscriber. Switch: --kill-every.", f:"fakes/fakehub.py"},
+  xl:    {c:0, y:450, k:"ext", t:"Excel rulebook", s:"\"Market\" sheet",
+          d:"Ticker, Field, Topic, Mode per row. Owned by the desk; edited while the app runs.", f:"rulebooks/toy_rules.xlsx"},
+  feed:  {c:1, y:50,  k:"eng", t:"feed crate (FFI)", s:"safe Session, EventGuard",
+          d:"The only crate with unsafe. Session wraps the C session: Send but not Sync, &mut self on every method. EventGuard frees each event exactly once.", f:"crates/feed/src/lib.rs"},
+  mkt:   {c:1, y:120, k:"eng", t:"Market thread", s:"std::thread owns Session",
+          d:"One OS thread owns the session. Loop: drain commands, next_event(50 ms), route the event. On session death: report Down, fail pending lookups, back off, reopen, resubscribe with the same corr_ids.", f:"crates/engine/src/market.rs"},
+  sig:   {c:1, y:330, k:"eng", t:"SignalR client", s:"reconnect, ping, freshness",
+          d:"Handshake, Subscribe/Unsubscribe/Publish, ReceiveValue. Reconnects with backoff and jitter, resubscribes everything, pings every 5 s (15 s silence = dead), routes __* topics to the system channel.", f:"crates/engine/src/hub.rs"},
+  load:  {c:1, y:450, k:"eng", t:"Rulebook loader", s:"parse, validate, swap",
+          d:"Polls mtime + size every 500 ms and waits for the file to settle. Finds columns by header, validates every row, and only swaps a clean rulebook into watch<Arc<Rules>>.", f:"crates/engine/src/loader.rs, rules.rs"},
+  mgr:   {c:2, y:60,  k:"eng", t:"Subscription manager", s:"corr_id table, pure diff()",
+          d:"Owns corr_id -> (ticker, field, topic). Turns ticks into Live cache entries. On a rulebook change, diff() gives add / remove / change and only those reach the market thread.", f:"crates/engine/src/manager.rs"},
+  look:  {c:2, y:180, k:"eng", t:"Lookup client", s:"one trait, two backends, TTL",
+          d:"Fetches snapshot rows through the terminal or HTTP backend (switchable at runtime). Cache-first with a TTL; a failure keeps the previous value.", f:"crates/engine/src/lookup.rs"},
+  cmd:   {c:2, y:330, k:"eng", t:"Remote commands", s:"__CMD handler",
+          d:"Parses {target, from, cmd, args}. Runs reload_rules, set_lookup_backend or resubscribe if addressed to this instance (or *). Logs the result for the UI.", f:"crates/engine/src/commands.rs, engine.rs"},
+  cache: {c:3, y:170, k:"eng", t:"Value cache", s:"RwLock<HashMap<Topic,Entry>>",
+          d:"Latest value per topic with timestamp and source (Live, Snapshot, Remote). Every put notifies the publisher and bumps the UI version.", f:"crates/engine/src/cache.rs"},
+  rules: {c:3, y:330, k:"eng", t:"Rules", s:"watch<Arc<Rules>>",
+          d:"The validated rulebook, immutable, shared through a watch channel. Readers clone an Arc: no lock, never half a rulebook.", f:"crates/engine/src/rules.rs"},
+  set:   {c:3, y:450, k:"eng", t:"settings.json", s:"only state saved",
+          d:"Hub and HTTP URLs, workbook path, lookup backend, TTL and stale threshold. Written to a temp file then renamed.", f:"crates/engine/src/settings.rs"},
+  pub:   {c:4, y:300, k:"eng", t:"Publisher", s:"only sender to the hub",
+          d:"Sends a rulebook topic when its value differs from the last sent. Drops while disconnected; on every connect clears last-sent and resends everything.", f:"crates/engine/src/publisher.rs"},
+  tauri: {c:5, y:200, k:"ui",  t:"Tauri commands + events", s:"typed bridge",
+          d:"get_snapshot, set_lookup_backend, reload_rules, send_command. Emits a payload-less \"changed\" event at most every 100 ms plus a 1 s heartbeat.", f:"apps/desktop/src-tauri/src/main.rs"},
+  react: {c:5, y:310, k:"ui",  t:"React UI", s:"view only",
+          d:"Listens for \"changed\" and fetches one Snapshot (skipping if a fetch is in flight). Holds no business state.", f:"apps/desktop/src/App.tsx, api.ts"},
+};
+// [from, to, label, two-way?, control?]
+const EDGES = [
+  ["sdk","shim","C++ calls",1], ["shim","feed","C ABI",1], ["feed","mkt","Session",1],
+  ["mkt","mgr","ticks"], ["mkt","look","terminal lookups",1], ["http","look","HTTP facts"],
+  ["mgr","cache","Live"], ["look","cache","Snapshot"], ["sig","cache","Remote"],
+  ["hub","sig","SignalR / WS",1], ["sig","cmd","__CMD"], ["xl","load","rulebook"],
+  ["load","rules","validated swap"], ["rules","mgr","stream rows"], ["rules","look","snapshot rows"],
+  ["cache","pub","changed (mpsc)"], ["pub","sig","publish"], ["cache","tauri","snapshot"],
+  ["tauri","react","invoke / changed",1], ["rules","pub","allow-list"],
+  ["mgr","mkt","subscribe / unsubscribe",0,1], ["cmd","load","reload_rules",0,1],
+  ["cmd","look","set backend",0,1], ["cmd","mgr","resubscribe",0,1], ["set","look","backend, TTL",0,1],
+  ["tauri","look","backend toggle",0,1], ["tauri","load","reload",0,1], ["tauri","sig","send_command",0,1],
+];
+
+function center(n) { const N = NODES[n]; return {x: COLX[N.c] + COLW/2, y: N.y + BH/2}; }
+function anchor(a, b) {
+  const A = NODES[a], B = NODES[b], ca = center(a), cb = center(b);
+  if (A.c === B.c) return [{x: ca.x, y: ca.y + (cb.y > ca.y ? BH/2 : -BH/2)}, {x: cb.x, y: cb.y + (cb.y > ca.y ? -BH/2 : BH/2)}];
+  const dir = B.c > A.c ? 1 : -1;
+  return [{x: ca.x + dir*BW/2, y: ca.y}, {x: cb.x - dir*BW/2, y: cb.y}];
+}
+const NS = "http://www.w3.org/2000/svg";
+function el(tag, attrs, parent) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+
+function buildMap(host, onClick) {
+  const svg = el("svg", {class:"map", viewBox:"0 0 1195 530"});
+  const defs = el("defs", {}, svg);
+  for (const [id, col] of [["ar","#5b6f98"],["arh","#ff6b6b"]]) {
+    const m = el("marker", {id: host.id+id, viewBox:"0 0 10 10", refX:"9", refY:"5", markerWidth:"7", markerHeight:"7", orient:"auto-start-reverse"}, defs);
+    el("path", {d:"M0,0 L10,5 L0,10 z", fill: col}, m);
+  }
+  COLS.forEach((t, i) => { el("rect", {class:"col", x: COLX[i]-5, y: 8, width: COLW+10, height: 512, rx: 8}, svg);
+    const tt = el("text", {class:"coltitle", x: COLX[i]+COLW/2, y: 512, "text-anchor":"middle"}, svg); tt.textContent = t; });
+  el("rect", {class:"boundary", x: COLX[0]+3, y: 36, width: COLW-6, height: 148, rx: 8}, svg);
+  const bl = el("text", {class:"coltitle", x: COLX[0]+10, y: 30}, svg); bl.textContent = "C++ side of the FFI boundary";
+  const edgeEls = [];
+  EDGES.forEach(([a, b, lab, two, ctl], i) => {
+    const [p, q] = anchor(a, b);
+    const mx = (p.x + q.x)/2;
+    const d = NODES[a].c === NODES[b].c ? `M${p.x},${p.y} L${q.x},${q.y}` : `M${p.x},${p.y} C${mx},${p.y} ${mx},${q.y} ${q.x},${q.y}`;
+    const path = el("path", {class: "edge" + (ctl ? " ctl" : ""), d, "marker-end": `url(#${host.id}ar)`}, svg);
+    if (two) path.setAttribute("marker-start", `url(#${host.id}ar)`);
+    const t = el("text", {class: "elabel" + (ctl ? " ctl" : ""), x: mx + (NODES[a].c === NODES[b].c ? 34 : 0), y: (p.y + q.y)/2 - 4}, svg);
+    t.textContent = lab;
+    edgeEls.push({a, b, path, t, ctl, two});
+  });
+  const boxEls = {};
+  for (const id in NODES) {
+    const N = NODES[id], g = el("g", {class: "box " + N.k, "data-id": id}, svg);
+    el("rect", {x: COLX[N.c] + (COLW-BW)/2, y: N.y, width: BW, height: BH}, g);
+    const t = el("text", {class:"t", x: COLX[N.c]+COLW/2, y: N.y+19}, g); t.textContent = N.t;
+    const s = el("text", {class:"s", x: COLX[N.c]+COLW/2, y: N.y+34}, g); s.textContent = N.s;
+    if (onClick) g.addEventListener("click", () => onClick(id));
+    boxEls[id] = g;
+  }
+  host.appendChild(svg);
+  return {svg, edgeEls, boxEls};
+}
+
+function setArrowHot(e, hot) {
+  const id = e.path.ownerSVGElement.parentNode.id;
+  e.path.setAttribute("marker-end", `url(#${id}${hot ? "arh" : "ar"})`);
+  if (e.two) e.path.setAttribute("marker-start", `url(#${id}${hot ? "arh" : "ar"})`);
+}
+
+/* ---------- Map tab ---------- */
+const mapHost = document.getElementById("mapHost"); mapHost.id = "mapHost";
+const M = buildMap(mapHost, selectNode);
+function selectNode(id) {
+  const linked = new Set([id]);
+  M.edgeEls.forEach(e => {
+    const on = e.a === id || e.b === id;
+    if (on) { linked.add(e.a); linked.add(e.b); }
+    e.path.classList.toggle("lit", on); e.path.classList.toggle("dim", !on);
+    e.t.classList.toggle("dim", !on);
+    if (e.ctl) { e.path.classList.toggle("show", on); e.t.classList.toggle("show", on); }
+    setArrowHot(e, on);
+  });
+  for (const k in M.boxEls) { M.boxEls[k].classList.toggle("sel", k === id); M.boxEls[k].classList.toggle("dim", !linked.has(k)); }
+  const N = NODES[id];
+  const ins = M.edgeEls.filter(e => e.b === id || (e.two && e.a === id)).map(e => `${NODES[e.a === id ? e.b : e.a].t} <span class="muted">(${e.t.textContent})</span>`);
+  const outs = M.edgeEls.filter(e => e.a === id || (e.two && e.b === id)).map(e => `${NODES[e.a === id ? e.b : e.a].t} <span class="muted">(${e.t.textContent})</span>`);
+  document.getElementById("mapInfo").innerHTML =
+    `<h2>${N.t}</h2><p>${N.d.replace(/</g,"&lt;")}</p>` +
+    `<h3 style="color:var(--accent);font-size:13px;text-transform:uppercase">Receives from</h3><ul>${ins.map(x=>`<li>${x}</li>`).join("") || "<li class='muted'>nothing</li>"}</ul>` +
+    `<h3 style="color:var(--accent);font-size:13px;text-transform:uppercase">Sends to</h3><ul>${outs.map(x=>`<li>${x}</li>`).join("") || "<li class='muted'>nothing</li>"}</ul>` +
+    `<p class="muted">Code: <code>${N.f}</code></p>`;
+}
+
+/* ---------- Flows tab ---------- */
+const FLOWS = {
+  "One tick, end to end": [
+    ["sdk", "Vendor produces a tick", "MKT.USSFVF1 = 4.220, corr_id 1, with source timestamp."],
+    ["shim", "Shim copies it to a heap ff_event", "Inside guarded(); exceptions become codes."],
+    ["mkt", "Market thread polls it", "next_event(50 ms); EventGuard frees the C event after the copy into a Rust Tick."],
+    ["mgr", "Ticks channel to the manager", "Dropped earlier if the corr_id was just unsubscribed. The manager maps corr_id 1 to MKT.USSFVF1."],
+    ["cache", "Cache put", "{4.220, ts, Live}. Sends the topic on the changed channel and bumps the UI version."],
+    ["pub", "Publisher compares", "4.220 != 4.213 in its last-sent map, and the topic is in the rulebook, so it publishes."],
+    ["sig", "SignalR client sends", "{\"type\":1,\"target\":\"Publish\",\"arguments\":[\"MKT.USSFVF1\",4.22,ts]}\\x1e"],
+    ["hub", "Hub fans out", "Stores the last value and sends ReceiveValue to every other subscriber."],
+    ["tauri", "UI catches up", "\"changed\" fires (at most every 100 ms); React calls get_snapshot."],
+  ],
+  "Rulebook edit (no restart)": [
+    ["xl", "Desk saves the workbook", "toy_rules_v2.xlsx copied over: one row added, one removed."],
+    ["load", "Watcher sees it settle", "mtime + size unchanged for one extra 500 ms poll, then reload()."],
+    ["load", "Parse and validate", "Columns by header; every row checked; errors collected with row numbers."],
+    ["rules", "Swap", "send_replace(Arc<Rules>). Readers see the old or the new rulebook, never half."],
+    ["mgr", "diff()", "add: new corr_id, Pending. remove: unsubscribe and drop the cache entry. Unchanged rows untouched."],
+    ["mkt", "Market thread applies it", "ff_subscribe / ff_unsubscribe between polls."],
+    ["look", "Lookups refresh", "Fetches new snapshot rows, drops removed ones."],
+    ["pub", "Publisher allow-list updated", "Forgets last-sent values for topics that left the rulebook."],
+  ],
+  "Remote command": [
+    ["react", "Alice clicks send", "send_command(\"bob\", set_lookup_backend {backend: http})."],
+    ["tauri", "Tauri command", "Engine builds {target:\"bob\", from:\"alice\", cmd, args}."],
+    ["sig", "Publish to __CMD", "Fails fast with \"hub not connected\" if offline."],
+    ["hub", "Hub forwards", "Every instance subscribed to __CMD at startup."],
+    ["sig", "Bob's client routes it", "__ prefix: system channel, never the cache."],
+    ["cmd", "System router", "target is bob, so run it. Others ignore it. Malformed: logged and dropped."],
+    ["look", "Backend switched", "HTTP backend active, every snapshot refetched, settings.json saved."],
+    ["tauri", "Result logged", "\"ok\" in the last-20 command log, shown in Bob's UI."],
+  ],
+  "Hub restart / reconnect": [
+    ["hub", "Hub dies", "--kill-every 10, or killed by hand."],
+    ["sig", "Client notices", "Close frame, socket error, or 15 s without any frame (half-open socket)."],
+    ["sig", "Disconnected, backing off", "250 ms << min(attempt, 6), cap 10 s, plus jitter. Publishes now fail fast and are dropped."],
+    ["sig", "Connect + handshake", "3 s timeout each. State goes Connected."],
+    ["sig", "Resubscribe", "Every tracked topic, including __CMD. The hub replays last values."],
+    ["pub", "Publisher resends everything", "Sees Connected, clears its last-sent map, publishes every current rulebook value."],
+    ["hub", "Hub is current", "No stale queue was replayed; only current values."],
+  ],
+  "Vendor session dies": [
+    ["sdk", "Session terminates", "NEXUSLITE_DIE_AFTER_MS, or a real terminal restart."],
+    ["mkt", "Status event or SessionDown", "The thread leaves its serve loop with a reason."],
+    ["mkt", "Report Down", "watch<FeedState> = Down{reason, restarts}. Pending lookups answered \"terminal session down\"."],
+    ["mkt", "Back off", "250 ms doubling, cap 5 s. Subscribe and unsubscribe commands still update its own list."],
+    ["feed", "Reopen", "Session::new with options for this attempt."],
+    ["mkt", "Resubscribe, same corr_ids", "So the manager's table stays valid without knowing anything happened."],
+    ["mgr", "Ticks resume", "Live topics fresh again; FeedState Up."],
+  ],
+};
+const flowHost = document.getElementById("flowHost"); flowHost.id = "flowHost";
+const F = buildMap(flowHost);
+let curFlow = Object.keys(FLOWS)[0], curStep = 0, timer = null;
+const flowBtns = document.getElementById("flowBtns"), stepsEl = document.getElementById("steps");
+Object.keys(FLOWS).forEach(name => {
+  const b = document.createElement("button"); b.className = "btn"; b.textContent = name;
+  b.onclick = () => { stop(); curFlow = name; curStep = 0; renderFlow(); }; flowBtns.appendChild(b);
+});
+function renderFlow() {
+  [...flowBtns.children].forEach(b => b.classList.toggle("on", b.textContent === curFlow));
+  const steps = FLOWS[curFlow];
+  stepsEl.innerHTML = steps.map(([, t, d], i) => `<div class="step${i === curStep ? " on" : ""}" data-i="${i}"><span class="n">${i+1}</span><div><b>${t}</b>${d.replace(/</g,"&lt;")}</div></div>`).join("");
+  [...stepsEl.children].forEach(s => s.onclick = () => { stop(); curStep = +s.dataset.i; renderFlow(); });
+  const used = new Set(steps.map(s => s[0]));
+  const now = steps[curStep][0], prev = curStep > 0 ? steps[curStep-1][0] : null;
+  for (const k in F.boxEls) { F.boxEls[k].classList.toggle("hot", k === now); F.boxEls[k].classList.toggle("dim", !used.has(k)); }
+  const cands = prev && prev !== now ? F.edgeEls.filter(e => (e.a === prev && e.b === now) || (e.b === prev && e.a === now)) : [];
+  const score = e => (e.ctl ? 0 : 2) + (e.a === prev ? 1 : 0);
+  const best = cands.sort((x, y) => score(y) - score(x))[0];
+  F.edgeEls.forEach(e => {
+    const on = e === best;
+    e.path.classList.toggle("lit", !!on); e.path.classList.toggle("dim", !on);
+    e.t.classList.toggle("dim", !on);
+    if (e.ctl) { e.path.classList.toggle("show", !!on); e.t.classList.toggle("show", !!on); }
+    setArrowHot(e, !!on);
+  });
+  const cur = stepsEl.children[curStep]; if (cur) cur.scrollIntoView({block: "nearest"});
+}
+function stop() { if (timer) { clearInterval(timer); timer = null; document.getElementById("play").textContent = "Play"; } }
+document.getElementById("prev").onclick = () => { stop(); curStep = Math.max(0, curStep - 1); renderFlow(); };
+document.getElementById("next").onclick = () => { stop(); curStep = Math.min(FLOWS[curFlow].length - 1, curStep + 1); renderFlow(); };
+document.getElementById("play").onclick = () => {
+  if (timer) return stop();
+  document.getElementById("play").textContent = "Pause";
+  if (curStep >= FLOWS[curFlow].length - 1) curStep = 0;
+  renderFlow();
+  timer = setInterval(() => { if (curStep >= FLOWS[curFlow].length - 1) return stop(); curStep++; renderFlow(); }, 1600);
+};
+renderFlow();
+
+/* ---------- tables ---------- */
+const CONSTS = [
+  ["stale_after_secs","10 s","a Live/Remote topic older than this is shown stale (Snapshots exempt)","crates/engine/src/settings.rs","settings.rs"],
+  ["lookup_ttl_secs","60 s","how long a Snapshot stays valid before the lookup client refetches","crates/engine/src/settings.rs","settings.rs"],
+  ["hub_url","ws://127.0.0.1:9000/hub","SignalR hub address (fakehub default port 9000)","crates/engine/src/settings.rs","settings.rs"],
+  ["http_url","http://127.0.0.1:9100","HTTP lookup service (fakehttp default port 9100)","crates/engine/src/settings.rs","settings.rs"],
+  ["rulebook_poll","500 ms","how often the watcher checks the file mtime + size; a change must be seen unchanged on one more poll before reload","crates/engine/src/engine.rs#L41","engine.rs:41"],
+  ["lookup refresh period","ttl / 4, min 500 ms (15 s by default)","how often the lookup loop wakes by itself (it also wakes on rule change or backend switch)","crates/engine/src/lookup.rs#L279","lookup.rs:279"],
+  ["PUMP","50 ms","market thread: how long next_event waits; bounds how long a command waits","crates/engine/src/market.rs#L27","market.rs:27"],
+  ["market request timeout","5 s","terminal lookup: caller gives up and returns \"terminal lookup timed out\"","crates/engine/src/market.rs#L78","market.rs:78"],
+  ["market restart backoff","250 ms << restarts, cap 5 s","wait before reopening a dead vendor session","crates/engine/src/market.rs#L155","market.rs:155"],
+  ["FIRST_REQUEST_ID","1 << 40","lookup corr_ids start here so they never collide with subscription ids (which start at 1)","crates/engine/src/market.rs#L30","market.rs:30"],
+  ["hub connect timeout","3 s","TCP + WebSocket connect attempt","crates/engine/src/hub.rs#L220","hub.rs:220"],
+  ["handshake timeout","3 s","wait for the hub's {} reply","crates/engine/src/hub.rs#L345","hub.rs:345"],
+  ["hub reconnect backoff","250 ms << min(attempt, 6), cap 10 s, + 0-249 ms jitter","wait between hub connection attempts","crates/engine/src/hub.rs#L208","hub.rs:208"],
+  ["ping interval","5 s","client sends {\"type\":6}","crates/engine/src/hub.rs#L274","hub.rs:274"],
+  ["dead connection","15 s","no frame received for this long = connection lost","crates/engine/src/hub.rs#L304","hub.rs:304"],
+  ["RS","\\x1e","SignalR record separator ending every message","crates/engine/src/hub.rs#L49","hub.rs:49"],
+  ["message types","1 / 6 / 7","invocation / ping / close","crates/engine/src/hub.rs#L50","hub.rs:50"],
+  ["HTTP timeout","3 s","per HTTP lookup request","crates/engine/src/lookup.rs#L106","lookup.rs:106"],
+  ["UI changed throttle","100 ms + 1 s heartbeat","max 10 \"changed\" events per second; heartbeat keeps ages moving","apps/desktop/src-tauri/src/main.rs","main.rs"],
+  ["command log","20","remote command results kept for the UI","crates/engine/src/engine.rs","engine.rs"],
+];
+const FAILS = [
+  ["Vendor session dies","NEXUSLITE_DIE_AFTER_MS=3000","Market thread restarts with backoff and resubscribes with the same corr_ids","terminal_dies_and_the_market_thread_recovers"],
+  ["Ticks stop, session up","NEXUSLITE_STALL_AFTER_MS=3000","Topics go stale; feed_stalled shows \"feed stalled\"","stalled_feed_raises_a_freshness_warning"],
+  ["Lookup quota exhausted","NEXUSLITE_QUOTA=0","Lookups fail \"quota exceeded\", previous value kept; switch backend to HTTP","remote_command_switches_the_lookup_backend_to_http"],
+  ["Hub dies / restarts","fakehub --kill-every 10, or kill it","Client reconnects with backoff, resubscribes; publisher resends everything","hub_restart_reconnects_and_resends_everything"],
+  ["Half-open socket","(no traffic)","15 s silence triggers reconnect","-"],
+  ["Rulebook v2","copy toy_rules_v2.xlsx over","Diff: one added, one removed, no restart","rulebook_v2_adds_and_removes_subscriptions_without_restart"],
+  ["Bad rulebook","copy toy_rules_bad.xlsx over","Errors with row numbers; old rules stay live","bad_rulebook_is_rejected_and_previous_rules_stay"],
+  ["Slow / failing HTTP","fakehttp --delay-ms / --fail-every / --unknown","3 s timeout; error recorded in lookup row; value kept","-"],
+  ["Unknown security","ticker not in data.json","Row marked Failed with the reason, not retried; other rows keep streaming","FFI test"],
+  ["Late tick after unsubscribe","(race)","Dropped and counted in late_ticks; a removed topic is never resurrected","-"],
+  ["C++ exception in the SDK","(any throw)","Caught in guarded(), returned as an error code","FFI tests"],
+  ["Tick end to end","(happy path)","Tick reaches the hub through the publisher","one_tick_end_to_end_reaches_the_hub"],
+];
+const WEAK = [
+  ["med","No hub authentication","Anyone connected can publish to __CMD (documented).",0],
+  ["med","Two instances on one rulebook both publish","No active-instance rule (documented).",0],
+  ["low","50 ms pump","A market command can wait up to 50 ms (documented).",0],
+  ["low","No persistence of values","By design: stale values are worse than none (documented).",0],
+  ["low","Unbounded channels","Ticks, changed topics and system messages use unbounded mpsc; a stuck consumer would grow memory.",1],
+  ["low","Hub values must be numeric","Non-numeric Remote values are silently ignored by the cache path.",1],
+  ["low","Engine::set_lookup_backend naming","Public method delegates through command_ctx_set_backend, which does not use a CommandCtx (cosmetic).",1],
+  ["low","HTTP error classification","HttpBackend maps errors containing \"unknown\" to UnknownSecurity by substring.",1],
+];
+const GLOSS = [
+  ["corr_id","Caller-chosen id echoed on every event for a subscription or request. 0 = session-wide."],
+  ["Topic","Hub key a value is published under. Topics starting \"__\" are system topics."],
+  ["Mapping","One rulebook row: ticker, field, topic, mode."],
+  ["Stream / Snapshot","Mode of a mapping: continuous ticks vs one-shot reference lookup."],
+  ["Live / Snapshot / Remote","Cache entry sources: terminal tick, lookup result, another instance's published value."],
+  ["diff()","Pure function computing add / remove / change between current subscriptions and the rulebook."],
+  ["Shim","Thin C++ layer exposing a C ABI over the vendor C++ SDK."],
+  ["guarded()","Shim template that catches every C++ exception and returns an error code."],
+  ["EventGuard","Drop guard that frees a C event exactly once."],
+  ["Market thread","The single std::thread that owns the vendor session."],
+  ["Pump","The 50 ms next_event wait that bounds how long a command waits."],
+  ["watch channel","Tokio channel holding one latest value; readers clone it."],
+  ["Envelope","Remote command wrapper: target, from, cmd, args."],
+  ["System topic","A topic starting __, routed before the cache; __CMD carries remote commands."],
+  ["Last-sent map","Publisher's record of the value it last sent per topic; cleared on every hub connect."],
+  ["Record separator","\\x1e, the byte that ends every SignalR JSON message."],
+  ["Half-open socket","A connection the peer has lost but TCP has not reported; caught by the 15 s silence rule."],
+  ["feed_stalled","Feed Up, at least one Live topic, and every Live topic stale."],
+  ["TTL","How long a snapshot is trusted before refetch (lookup_ttl_secs)."],
+];
+const esc = s => String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;");
+document.querySelector("#constTable tbody").innerHTML = CONSTS.map(([c,v,w,href,lab]) => `<tr><td><code>${esc(c)}</code></td><td>${esc(v)}</td><td>${esc(w)}</td><td><a class="src" href="../${href}">${lab}</a></td></tr>`).join("");
+document.querySelector("#failTable tbody").innerHTML = FAILS.map(([s,w,r,d]) => `<tr><td><code>${esc(s)}</code></td><td>${esc(w)}</td><td>${esc(r)}</td><td>${esc(d)}</td></tr>`).join("");
+document.getElementById("weakBody").innerHTML = WEAK.map(([s,i,d,n]) => `<tr><td><span class="sev ${s}">${s}</span></td><td><b>${esc(i)}</b></td><td>${esc(d)}${n ? ' <span class="tag">noted</span>' : ""}</td></tr>`).join("");
+document.querySelector("#glossTable tbody").innerHTML = GLOSS.map(([t,m]) => `<tr><td><code>${esc(t)}</code></td><td>${esc(m)}</td></tr>`).join("");
+document.querySelectorAll("input.filter").forEach(inp => inp.addEventListener("input", () => {
+  const q = inp.value.toLowerCase();
+  document.querySelectorAll(`#${inp.dataset.table} tbody tr`).forEach(tr => tr.style.display = tr.textContent.toLowerCase().includes(q) ? "" : "none");
+}));
+
+/* ---------- tabs ---------- */
+const nav = document.getElementById("nav");
+nav.innerHTML = TABS.map(([id, t]) => `<a href="#${id}" data-id="${id}">${t}</a>`).join("");
+function show() {
+  const id = (location.hash || "#overview").slice(1);
+  const valid = TABS.some(t => t[0] === id) ? id : "overview";
+  document.querySelectorAll("section").forEach(s => s.classList.toggle("on", s.id === valid));
+  nav.querySelectorAll("a").forEach(a => a.classList.toggle("on", a.dataset.id === valid));
+  if (valid !== "flows") stop();
+}
+window.addEventListener("hashchange", show);
+show();
+</script>
+</body>
+</html>
