@@ -22,6 +22,7 @@ nav a { color: var(--muted); text-decoration: none; padding: 7px 14px; border-ra
 nav a:hover { color: var(--text); background: var(--panel); }
 nav a.on { color: #fff; background: #22355e; border-color: var(--accent); }
 main { padding: 22px 28px 60px; max-width: 1500px; }
+main:has(#map.on), main:has(#flows.on) { max-width: none; }
 section { display: none; }
 section.on { display: block; }
 .grid { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); align-items: start; }
@@ -46,14 +47,14 @@ li { margin: 3px 0; }
 .tag { display: inline-block; padding: 0 8px; border-radius: 10px; font-size: 11px; border: 1px solid #7fd1b9; color: #7fd1b9; }
 .legend span { margin-right: 16px; font-size: 13px; }
 .legend i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
-.mapwrap { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 18px; align-items: start; margin-top: 10px; }
+.mapwrap { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 18px; align-items: start; margin-top: 10px; }
 svg.map { width: 100%; height: auto; background: var(--bg2); border: 1px solid var(--line); border-radius: 10px; }
 svg .col { fill: #ffffff06; stroke: var(--line); }
-svg .coltitle { fill: var(--muted); font-size: 10px; letter-spacing: .06em; }
+svg .coltitle { fill: var(--muted); font-size: 11px; letter-spacing: .06em; }
 svg .box rect { stroke-width: 1.6; rx: 7; cursor: pointer; transition: opacity .2s; }
 svg .box text { pointer-events: none; text-anchor: middle; }
-svg .box .t { fill: var(--text); font-size: 12.5px; font-weight: 600; }
-svg .box .s { fill: var(--muted); font-size: 9.5px; }
+svg .box .t { fill: var(--text); font-size: 13.5px; font-weight: 600; }
+svg .box .s { fill: #b3bfd8; font-size: 10px; }
 svg .box.ext rect { fill: #2b2416; stroke: var(--ext); }
 svg .box.eng rect { fill: #17264a; stroke: var(--eng); }
 svg .box.ui rect { fill: #24300f; stroke: var(--ui); }
@@ -64,7 +65,7 @@ svg .edge.ctl { stroke-dasharray: 5 4; display: none; }
 svg .edge.ctl.show { display: inline; }
 svg .edge.lit { stroke: var(--hot); stroke-width: 2.2; }
 svg .edge.dim { opacity: .15; }
-svg .elabel { fill: #b8c4dc; font-size: 9.5px; text-anchor: middle; pointer-events: none; }
+svg .elabel { fill: #c8d2e6; font-size: 10px; text-anchor: middle; pointer-events: none; }
 svg .elabel.dim { opacity: .15; }
 svg .elabel.ctl { display: none; }
 svg .elabel.ctl.show { display: inline; }
