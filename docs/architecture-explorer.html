@@ -23,6 +23,8 @@ nav a:hover { color: var(--text); background: var(--panel); }
 nav a.on { color: #fff; background: #22355e; border-color: var(--accent); }
 main { padding: 22px 28px 60px; max-width: 1500px; }
 main:has(#map.on), main:has(#flows.on) { max-width: none; }
+#map .mapwrap { grid-template-columns: 1fr; }
+#map .side { position: static; }
 section { display: none; }
 section.on { display: block; }
 .grid { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); align-items: start; }
@@ -50,22 +52,25 @@ li { margin: 3px 0; }
 .mapwrap { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 18px; align-items: start; margin-top: 10px; }
 svg.map { width: 100%; height: auto; background: var(--bg2); border: 1px solid var(--line); border-radius: 10px; }
 svg .col { fill: #ffffff06; stroke: var(--line); }
-svg .coltitle { fill: var(--muted); font-size: 11px; letter-spacing: .06em; }
+svg .coltitle { fill: var(--muted); font-size: 13px; letter-spacing: .06em; }
 svg .box rect { stroke-width: 1.6; rx: 7; cursor: pointer; transition: opacity .2s; }
 svg .box text { pointer-events: none; text-anchor: middle; }
-svg .box .t { fill: var(--text); font-size: 13.5px; font-weight: 600; }
-svg .box .s { fill: #b3bfd8; font-size: 10px; }
+svg .box .t { fill: var(--text); font-size: 16px; font-weight: 600; }
+svg .box .s { fill: #b3bfd8; font-size: 12.5px; }
 svg .box.ext rect { fill: #2b2416; stroke: var(--ext); }
 svg .box.eng rect { fill: #17264a; stroke: var(--eng); }
 svg .box.ui rect { fill: #24300f; stroke: var(--ui); }
 svg .box.sel rect, svg .box.hot rect { stroke: var(--hot); stroke-width: 2.6; }
 svg .box.dim { opacity: .3; }
-svg .edge { fill: none; stroke: #5b6f98; stroke-width: 1.3; transition: opacity .2s; }
+svg .edge { fill: none; stroke: #8fa3cc; stroke-width: 2; transition: opacity .2s; }
 svg .edge.ctl { stroke-dasharray: 5 4; display: none; }
 svg .edge.ctl.show { display: inline; }
-svg .edge.lit { stroke: var(--hot); stroke-width: 2.2; }
-svg .edge.dim { opacity: .15; }
-svg .elabel { fill: #c8d2e6; font-size: 10px; text-anchor: middle; pointer-events: none; }
+svg .edge.lit { stroke: var(--hot); stroke-width: 3; }
+svg .edge.dim { opacity: .12; }
+svg .elabel { pointer-events: none; }
+svg .elabel text { fill: #e8eefc; font-size: 12.5px; font-weight: 600; text-anchor: middle; }
+svg .elabel rect { fill: #0f1830; stroke: #8fa3cc; stroke-width: 1; }
+svg .elabel.ctl rect { stroke-dasharray: 3 2; }
 svg .elabel.dim { opacity: .15; }
 svg .elabel.ctl { display: none; }
 svg .elabel.ctl.show { display: inline; }
@@ -456,7 +461,9 @@ const TABS = [["overview","Overview"],["map","Map"],["flows","Flows"],["conc","C
 
 /* ---------- map model ---------- */
 const COLS = ["1. OUTSIDE (FAKES)","2. CONNECTORS","3. LOGIC","4. MEMORY","5. PUBLISHING","6. SCREEN"];
-const COLX = [20, 215, 410, 605, 800, 995], COLW = 180, BW = 172, BH = 44;
+const STEP = 330, COLW = 220, BW = 210, BH = 54, TOP = 50;
+const COLX = [0,1,2,3,4,5].map(i => 20 + i*STEP);
+const VW = COLX[5] + COLW + 20, VH = 600;
 const NODES = {
   sdk:   {c:0, y:50,  k:"ext", t:"Vendor SDK (C++)", s:"vendor.cpp, fake ticks",
           d:"A fake vendor C++ SDK: classes, exceptions, a blocking nextEvent() pump. Streams a random walk for each (ticker, field), answers one-shot lookups, and has failure switches: die, stall, quota.", f:"fakefeed/vendor.hpp, vendor.cpp"},
@@ -509,47 +516,145 @@ const EDGES = [
   ["tauri","look","backend toggle",0,1], ["tauri","load","reload",0,1], ["tauri","sig","send_command",0,1],
 ];
 
-function center(n) { const N = NODES[n]; return {x: COLX[N.c] + COLW/2, y: N.y + BH/2}; }
-function anchor(a, b) {
-  const A = NODES[a], B = NODES[b], ca = center(a), cb = center(b);
-  if (A.c === B.c) return [{x: ca.x, y: ca.y + (cb.y > ca.y ? BH/2 : -BH/2)}, {x: cb.x, y: cb.y + (cb.y > ca.y ? -BH/2 : BH/2)}];
-  const dir = B.c > A.c ? 1 : -1;
-  return [{x: ca.x + dir*BW/2, y: ca.y}, {x: cb.x - dir*BW/2, y: cb.y}];
-}
+
+// Layout: rows and the lane (y) that long edges travel along.
+const ROW = [TOP, TOP+95, TOP+200, TOP+330, TOP+450];
+const POS = {sdk:[0,0], shim:[0,1], http:[0,2], hub:[0,3], xl:[0,4], feed:[1,0], mkt:[1,1], sig:[1,3], load:[1,4],
+  mgr:[2,0], look:[2,2], cmd:[2,3], cache:[3,1], rules:[3,3], set:[3,4], pub:[4,2], tauri:[5,1], react:[5,2]};
+for (const k in POS) { NODES[k].c = POS[k][0]; NODES[k].y = ROW[POS[k][1]]; }
+const LANE = {"sig>cache": TOP+290, "pub>sig": TOP+418, "load>rules": null, "tauri>sig": TOP+305, "tauri>load": TOP+420, "tauri>look": TOP+170, "http>look": null, "cache>tauri": null};
+
 const NS = "http://www.w3.org/2000/svg";
 function el(tag, attrs, parent) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+const bx = n => COLX[NODES[n].c] + (COLW-BW)/2;
+
+function between(a, b) { // any box in the same column strictly between a and b?
+  const A = NODES[a], B = NODES[b], lo = Math.min(A.y, B.y), hi = Math.max(A.y, B.y);
+  return Object.values(NODES).some(N => N.c === A.c && N.y > lo && N.y < hi);
+}
+// Decide the side each end leaves from, then spread ports along each side.
+function plan() {
+  const P = EDGES.map(([a, b, lab, two, ctl]) => {
+    const A = NODES[a], B = NODES[b];
+    let sa, sb;
+    if (A.c === B.c && !between(a, b)) { sa = B.y > A.y ? "B" : "T"; sb = B.y > A.y ? "T" : "B"; }
+    else if (A.c === B.c) { sa = sb = "L"; }
+    else { sa = B.c > A.c ? "R" : "L"; sb = B.c > A.c ? "L" : "R"; }
+    return {a, b, lab, two, ctl, sa, sb};
+  });
+  const groups = {};
+  P.forEach((e, i) => { if (e.ctl) return; (groups[e.a+e.sa] ||= []).push([i, "a"]); (groups[e.b+e.sb] ||= []).push([i, "b"]); });
+  P.forEach(e => { e.pa = 0.5; e.pb = 0.5; });
+  for (const k in groups) {
+    const g = groups[k];
+    g.sort((x, y) => { const ox = x[1] === "a" ? P[x[0]].b : P[x[0]].a, oy = y[1] === "a" ? P[y[0]].b : P[y[0]].a; return NODES[ox].y - NODES[oy].y; });
+    g.forEach(([i, end], n) => { P[i]["p" + end] = (n + 1) / (g.length + 1); });
+  }
+  // gutter slots: x position of each edge's vertical run
+  const gut = {};
+  P.forEach((e, i) => {
+    const A = NODES[e.a], B = NODES[e.b];
+    if (e.sa === "T" || e.sa === "B") return;
+    const g = A.c === B.c ? A.c - 1 : (B.c > A.c ? B.c - 1 : B.c);   // the gutter just before the target
+    e.g = g; if (!e.ctl) (gut[g] ||= []).push(i);
+  });
+  for (const g in gut) {
+    const L = gut[g];
+    L.sort((x, y) => NODES[P[x].b].y - NODES[P[y].b].y);
+    L.forEach((i, n) => { P[i].gx = COLX[+g] + COLW + (STEP - COLW) * (n + 1) / (L.length + 1); });
+  }
+  P.forEach(e => { if (e.ctl && e.g !== undefined) e.gx = COLX[e.g] + COLW + (STEP - COLW) / 2; });
+  return P;
+}
+function port(n, side, f) {
+  const N = NODES[n], x = bx(n), y = N.y;
+  if (side === "R") return {x: x + BW, y: y + BH*f};
+  if (side === "L") return {x: x, y: y + BH*f};
+  if (side === "T") return {x: x + BW*f, y: y};
+  return {x: x + BW*f, y: y + BH};
+}
+function route(e) {
+  const p = port(e.a, e.sa, e.pa), q = port(e.b, e.sb, e.pb), A = NODES[e.a], B = NODES[e.b];
+  if (e.sa === "T" || e.sa === "B") return [p, {x: p.x, y: q.y}];
+  if (A.c === B.c) { const gx = e.gx; return [p, {x: gx, y: p.y}, {x: gx, y: q.y}, q]; }
+  if (Math.abs(A.c - B.c) === 1) {
+    if (Math.abs(p.y - q.y) < 2) return [p, q];
+    return [p, {x: e.gx, y: p.y}, {x: e.gx, y: q.y}, q];
+  }
+  const lane = LANE[e.a + ">" + e.b];
+  if (lane == null && Math.abs(p.y - q.y) < 2) return [p, q];
+  const dir = B.c > A.c ? 1 : -1;
+  const g1 = dir > 0 ? COLX[A.c] + COLW + (STEP-COLW)/2 : COLX[A.c] - (STEP-COLW)/2;
+  const ly = lane == null ? p.y : lane;
+  const pts = [p];
+  if (Math.abs(ly - p.y) > 1) pts.push({x: g1, y: p.y}, {x: g1, y: ly});
+  pts.push({x: e.gx, y: ly}, {x: e.gx, y: q.y}, q);
+  return pts;
+}
+function pathD(pts, r = 10) {
+  let d = `M${pts[0].x},${pts[0].y}`;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const a = pts[i-1], b = pts[i], c = pts[i+1];
+    const l1 = Math.hypot(b.x-a.x, b.y-a.y), l2 = Math.hypot(c.x-b.x, c.y-b.y), rr = Math.min(r, l1/2, l2/2);
+    const p1 = {x: b.x - (b.x-a.x)/l1*rr, y: b.y - (b.y-a.y)/l1*rr}, p2 = {x: b.x + (c.x-b.x)/l2*rr, y: b.y + (c.y-b.y)/l2*rr};
+    d += ` L${p1.x},${p1.y} Q${b.x},${b.y} ${p2.x},${p2.y}`;
+  }
+  const z = pts[pts.length-1]; return d + ` L${z.x},${z.y}`;
+}
+const overlap = (r, s) => r.x < s.x + s.w && s.x < r.x + r.w && r.y < s.y + s.h && s.y < r.y + r.h;
 
 function buildMap(host, onClick) {
-  const svg = el("svg", {class:"map", viewBox:"0 0 1195 530"});
+  const svg = el("svg", {class:"map", viewBox:`0 0 ${VW} ${VH}`});
   const defs = el("defs", {}, svg);
-  for (const [id, col] of [["ar","#5b6f98"],["arh","#ff6b6b"]]) {
-    const m = el("marker", {id: host.id+id, viewBox:"0 0 10 10", refX:"9", refY:"5", markerWidth:"7", markerHeight:"7", orient:"auto-start-reverse"}, defs);
+  for (const [id, col] of [["ar","#8fa3cc"],["arh","#ff6b6b"]]) {
+    const m = el("marker", {id: host.id+id, viewBox:"0 0 10 10", refX:"9", refY:"5", markerWidth:"6", markerHeight:"6", orient:"auto-start-reverse", markerUnits:"strokeWidth"}, defs);
     el("path", {d:"M0,0 L10,5 L0,10 z", fill: col}, m);
   }
-  COLS.forEach((t, i) => { el("rect", {class:"col", x: COLX[i]-5, y: 8, width: COLW+10, height: 512, rx: 8}, svg);
-    const tt = el("text", {class:"coltitle", x: COLX[i]+COLW/2, y: 512, "text-anchor":"middle"}, svg); tt.textContent = t; });
-  el("rect", {class:"boundary", x: COLX[0]+3, y: 36, width: COLW-6, height: 148, rx: 8}, svg);
-  const bl = el("text", {class:"coltitle", x: COLX[0]+10, y: 30}, svg); bl.textContent = "C++ side of the FFI boundary";
-  const edgeEls = [];
-  EDGES.forEach(([a, b, lab, two, ctl], i) => {
-    const [p, q] = anchor(a, b);
-    const mx = (p.x + q.x)/2;
-    const d = NODES[a].c === NODES[b].c ? `M${p.x},${p.y} L${q.x},${q.y}` : `M${p.x},${p.y} C${mx},${p.y} ${mx},${q.y} ${q.x},${q.y}`;
-    const path = el("path", {class: "edge" + (ctl ? " ctl" : ""), d, "marker-end": `url(#${host.id}ar)`}, svg);
-    if (two) path.setAttribute("marker-start", `url(#${host.id}ar)`);
-    const t = el("text", {class: "elabel" + (ctl ? " ctl" : ""), x: mx + (NODES[a].c === NODES[b].c ? 34 : 0), y: (p.y + q.y)/2 - 4}, svg);
-    t.textContent = lab;
-    edgeEls.push({a, b, path, t, ctl, two});
-  });
+  COLS.forEach((t, i) => { el("rect", {class:"col", x: COLX[i], y: 8, width: COLW, height: VH-16, rx: 10}, svg);
+    const tt = el("text", {class:"coltitle", x: COLX[i]+COLW/2, y: VH-18, "text-anchor":"middle"}, svg); tt.textContent = t; });
+  el("rect", {class:"boundary", x: COLX[0]+2, y: ROW[0]-12, width: COLW-4, height: ROW[1]+BH-ROW[0]+24, rx: 8}, svg);
+  const bl = el("text", {class:"coltitle", x: COLX[0]+COLW/2, y: ROW[0]-20, "text-anchor":"middle"}, svg); bl.textContent = "C++ SIDE OF THE FFI BOUNDARY";
+  const edgeLayer = el("g", {}, svg), boxLayer = el("g", {}, svg), labelLayer = el("g", {}, svg);
+  const boxRects = [];
   const boxEls = {};
   for (const id in NODES) {
-    const N = NODES[id], g = el("g", {class: "box " + N.k, "data-id": id}, svg);
-    el("rect", {x: COLX[N.c] + (COLW-BW)/2, y: N.y, width: BW, height: BH}, g);
-    const t = el("text", {class:"t", x: COLX[N.c]+COLW/2, y: N.y+19}, g); t.textContent = N.t;
-    const s = el("text", {class:"s", x: COLX[N.c]+COLW/2, y: N.y+34}, g); s.textContent = N.s;
+    const N = NODES[id], g = el("g", {class: "box " + N.k, "data-id": id}, boxLayer);
+    el("rect", {x: bx(id), y: N.y, width: BW, height: BH}, g);
+    const t = el("text", {class:"t", x: bx(id)+BW/2, y: N.y+23}, g); t.textContent = N.t;
+    const s = el("text", {class:"s", x: bx(id)+BW/2, y: N.y+42}, g); s.textContent = N.s;
     if (onClick) g.addEventListener("click", () => onClick(id));
-    boxEls[id] = g;
+    boxEls[id] = g; boxRects.push({x: bx(id)-4, y: N.y-4, w: BW+8, h: BH+8});
   }
+  const placed = [], placedCtl = [];
+  const edgeEls = [];
+  plan().forEach(e => {
+    const pts = route(e);
+    const path = el("path", {class: "edge" + (e.ctl ? " ctl" : ""), d: pathD(pts), "marker-end": `url(#${host.id}ar)`}, edgeLayer);
+    if (e.two) path.setAttribute("marker-start", `url(#${host.id}ar)`);
+    const g = el("g", {class: "elabel" + (e.ctl ? " ctl" : "")}, labelLayer);
+    const bg = el("rect", {rx: 4}, g);
+    const t = el("text", {}, g); t.textContent = e.lab;
+    // candidate spots: along every segment, longest first
+    const w = e.lab.length * 7.2 + 16, h = 20;
+    const segs = pts.slice(1).map((b, i) => [pts[i], b]).sort((s1, s2) => Math.hypot(s2[1].x-s2[0].x, s2[1].y-s2[0].y) - Math.hypot(s1[1].x-s1[0].x, s1[1].y-s1[0].y));
+    const avoid = e.ctl ? [...boxRects, ...placed, ...placedCtl] : [...boxRects, ...placed];
+    let best = null;
+    outer: for (const [a, b] of segs) {
+      for (const f of [0.5, 0.35, 0.65, 0.2, 0.8, 0.1, 0.9]) {
+        const cx = a.x + (b.x-a.x)*f, cy = a.y + (b.y-a.y)*f;
+        const r = {x: cx - w/2, y: cy - h/2, w, h};
+        if (r.x < 2 || r.x + w > VW - 2) continue;
+        if (!avoid.some(o => overlap(r, o))) { best = r; break outer; }
+        if (!best) best = r;
+      }
+    }
+    // last resort: nudge vertically until clear
+    for (let k = 1; k < 12 && avoid.some(o => overlap(best, o)); k++) best = {...best, y: best.y + (k % 2 ? k : -k) * 9};
+    (e.ctl ? placedCtl : placed).push(best);
+    bg.setAttribute("x", best.x); bg.setAttribute("y", best.y); bg.setAttribute("width", best.w); bg.setAttribute("height", best.h);
+    t.setAttribute("x", best.x + best.w/2); t.setAttribute("y", best.y + 14.5);
+    edgeEls.push({a: e.a, b: e.b, path, t: g, ctl: e.ctl, two: e.two});
+  });
   host.appendChild(svg);
   return {svg, edgeEls, boxEls};
 }
