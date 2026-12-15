@@ -86,7 +86,7 @@ Commands travel on `__CMD` as `{target, from, cmd, args}`: `reload_rules`, `set_
 - `crates/feed/tests/session.rs`: the whole C++ shim and FFI path, including every failure switch.
 - Unit tests in the engine: diff, rulebook validation, SignalR wire format, lookup TTL, settings, command format.
 - `crates/engine/tests/loader.rs`: rulebook loading.
-- `crates/engine/tests/drills.rs`: fault drills that start the real Python fakes, then send one tick end to end, restart the hub, kill the feed, stall it, load a v2 and a bad rulebook, and switch another instance's lookup backend by remote command.
+- `crates/engine/tests/drills.rs`: fault drills that start the real Python fakes (or, with `NEXUSLITE_HUB=csharp`, the C# ASP.NET Core SignalR hub in `fakes/hub-csharp`), then send one tick end to end, restart the hub, kill the feed, stall it, load a v2 and a bad rulebook, and switch another instance's lookup backend by remote command.
 
 ## Known limits
 

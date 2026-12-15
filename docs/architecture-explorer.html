@@ -130,7 +130,8 @@ crates/feed/     only crate with unsafe: Session over the C ABI
 crates/engine/   market thread, manager, cache, rules,
                  lookups, hub client, publisher, commands
 apps/desktop/    Tauri v2 (src-tauri) + React/TS (src)
-fakes/           fakehub.py, fakehttp.py
+fakes/           fakehub.py, fakehttp.py,
+                 hub-csharp/ (real ASP.NET Core SignalR hub)
 rulebooks/       toy_rules(.xlsx, _v2, _bad)
 settings.json    only state saved between runs</pre>
     </div>
@@ -462,8 +463,8 @@ const NODES = {
           d:"Thin C++ layer implementing fakefeed.h. Converts C strings and structs, runs every call inside guarded() so no exception crosses into Rust, and hands events out as heap copies freed with ff_free_event.", f:"fakefeed/shim.cpp, fakefeed.h"},
   http:  {c:0, y:215, k:"ext", t:"fakehttp", s:"snapshots only (Python)",
           d:"Reference data over HTTP: GET /bdp?tickers=..&flds=.. returns {data:[{ticker, field, value|error}]}. Switches: --delay-ms, --fail-every, --unknown. No streaming.", f:"fakes/fakehttp.py"},
-  hub:   {c:0, y:330, k:"ext", t:"fakehub", s:"SignalR JSON hub (Python)",
-          d:"A topic hub speaking the SignalR JSON hub protocol. Keeps the last value per topic, replays it on subscribe, forwards a publish to every other subscriber. Switch: --kill-every.", f:"fakes/fakehub.py"},
+  hub:   {c:0, y:330, k:"ext", t:"fakehub", s:"SignalR hub (Python or C#)",
+          d:"A topic hub speaking the SignalR JSON hub protocol. Keeps the last value per topic, replays it on subscribe, forwards a publish to every other subscriber. Switch: --kill-every. fakes/hub-csharp is the same hub as a real ASP.NET Core SignalR server: one group per topic, OthersInGroup for publishes; the framework does handshake, framing and pings.", f:"fakes/fakehub.py, fakes/hub-csharp/Program.cs"},
   xl:    {c:0, y:450, k:"ext", t:"Excel rulebook", s:"\"Market\" sheet",
           d:"Ticker, Field, Topic, Mode per row. Owned by the desk; edited while the app runs.", f:"rulebooks/toy_rules.xlsx"},
   feed:  {c:1, y:50,  k:"eng", t:"feed crate (FFI)", s:"safe Session, EventGuard",
@@ -725,6 +726,7 @@ const GLOSS = [
   ["corr_id","Caller-chosen id echoed on every event for a subscription or request. 0 = session-wide."],
   ["Topic","Hub key a value is published under. Topics starting \"__\" are system topics."],
   ["Mapping","One rulebook row: ticker, field, topic, mode."],
+  ["SignalR group","Server-side set of connections. The C# hub uses one group per topic: Subscribe joins it, Publish sends to OthersInGroup."],
   ["Stream / Snapshot","Mode of a mapping: continuous ticks vs one-shot reference lookup."],
   ["Live / Snapshot / Remote","Cache entry sources: terminal tick, lookup result, another instance's published value."],
   ["diff()","Pure function computing add / remove / change between current subscriptions and the rulebook."],

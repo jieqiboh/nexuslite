@@ -14,7 +14,7 @@ flowchart LR
         SDK["Vendor SDK (C++)<br/>vendor.cpp"]
         SHIM["Thin C++ shim<br/>shim.cpp: C ABI, catches exceptions"]
         FH["fakehttp<br/>snapshots only (Python)"]
-        HUB["fakehub<br/>SignalR JSON hub (Python)<br/>last value per topic"]
+        HUB["fakehub<br/>SignalR hub: Python fake or<br/>real ASP.NET Core (C#)<br/>last value per topic"]
         XL["Excel rulebook<br/>Market sheet"]
         SET["settings.json"]
     end
