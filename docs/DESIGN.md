@@ -35,6 +35,7 @@ The short reason behind each choice.
 ## Hub (SignalR)
 
 - **SignalR JSON hub protocol over WebSocket**: a handshake, then records ending in `\x1e`, non-blocking invocations (`Subscribe`, `Unsubscribe`, `Publish`; the hub calls `ReceiveValue`), and ping messages. This is the subset a topic hub needs: no invocation ids, WebSockets transport only (so no negotiate step), JSON only.
+- **Two hubs, same contract.** `fakes/fakehub.py` hand-rolls the protocol and has failure switches; `fakes/hub-csharp` is a real ASP.NET Core SignalR hub (one group per topic, last-value replay) where the framework does the handshake, framing and pings. The fault drills pass against both (`NEXUSLITE_HUB=csharp`), which shows the client speaks real SignalR, not just my own fake.
 - **Reconnect with exponential backoff and jitter**, then resubscribe everything; the hub replays last values on subscribe.
 - **Ping every 5 s; 15 s of silence means dead**, which catches half-open sockets.
 - **Publishes are dropped while disconnected, not queued.** Stale prices replayed after a reconnect are worse than none. On every connect the publisher clears its last-sent map and resends current values.
