@@ -17,6 +17,19 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
+  csharp-hub:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - uses: Swatinem/rust-cache@v2
+      - run: dotnet build fakes/hub-csharp
+      - run: cargo test --test drills
+        env:
+          NEXUSLITE_HUB: csharp
   ui:
     runs-on: ubuntu-latest
     defaults:

@@ -49,10 +49,20 @@ fn wait_port(port: u16) {
     }
 }
 
+/// Starts fakes/fakehub.py, or the C# SignalR hub when NEXUSLITE_HUB=csharp
+/// (build it first with `dotnet build fakes/hub-csharp`).
 fn start_hub(port: u16) -> Proc {
-    let child = Command::new("python3")
-        .arg(root().join("fakes/fakehub.py"))
-        .args(["--port", &port.to_string()])
+    let mut cmd = if std::env::var("NEXUSLITE_HUB").as_deref() == Ok("csharp") {
+        let mut c = Command::new("dotnet");
+        c.arg(root().join("fakes/hub-csharp/bin/Debug/net8.0/FakeHub.dll"))
+            .args(["--urls", &format!("http://127.0.0.1:{port}")]);
+        c
+    } else {
+        let mut c = Command::new("python3");
+        c.arg(root().join("fakes/fakehub.py")).args(["--port", &port.to_string()]);
+        c
+    };
+    let child = cmd
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
