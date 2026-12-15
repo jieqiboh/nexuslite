@@ -60,6 +60,7 @@ crates/engine/           market thread, subscription manager, cache, rules, look
                          SignalR hub client, publisher, remote commands
 apps/desktop/            Tauri v2 app (src-tauri/) + React/TypeScript UI (src/)
 fakes/fakehub.py         SignalR-style topic hub (JSON hub protocol), last value per topic (Python)
+fakes/hub-csharp/        the same hub as a real ASP.NET Core SignalR server (C#, ~50 lines)
 fakes/fakehttp.py        snapshot-only reference data service (Python, stdlib)
 tools/make_rulebooks.py  generates the example rulebooks
 rulebooks/               toy_rules.xlsx, toy_rules_v2.xlsx (one row added, one removed), toy_rules_bad.xlsx
@@ -76,6 +77,8 @@ pip install -r requirements.txt
 
 # terminal 1: the hub (and optionally the HTTP lookup service)
 python3 fakes/fakehub.py            # ws://127.0.0.1:9000/hub
+# or the real SignalR server in C# (.NET 8 SDK):
+# dotnet run --project fakes/hub-csharp -- --urls http://127.0.0.1:9000
 python3 fakes/fakehttp.py           # http://127.0.0.1:9100 (only for the http lookup backend)
 
 # terminal 2: the desktop app
