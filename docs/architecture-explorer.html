@@ -81,6 +81,19 @@ svg .boundary { fill: none; stroke: #6ea8ff88; stroke-dasharray: 4 3; }
 .step .n { color: var(--accent); font-weight: 700; }
 .step.on { border-color: var(--accent); background: #1d2c50; }
 .muted { color: var(--muted); }
+
+/* per-section accent colours */
+section { --sec: var(--accent); }
+section .card { border-top: 3px solid var(--sec); background: linear-gradient(180deg, color-mix(in srgb, var(--sec) 9%, var(--panel)) 0%, var(--panel) 140px); }
+section .card h2 { border-bottom-color: var(--sec); }
+section .card h3 { color: var(--sec); border-left-color: var(--sec); }
+section .note { border-left: 4px solid var(--sec); }
+section th { border-bottom: 2px solid var(--sec); }
+section pre { border-left: 3px solid color-mix(in srgb, var(--sec) 60%, transparent); }
+nav a .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px; vertical-align: 1px; }
+nav a.on { border-color: var(--tabc) !important; background: color-mix(in srgb, var(--tabc) 22%, var(--panel)) !important; }
+code { color: #ffd58a; }
+.card b, .note b { color: #fff; }
 @media (max-width: 1000px) { .mapwrap { grid-template-columns: 1fr; } .side { position: static; } }
 </style>
 </head>
@@ -741,7 +754,9 @@ document.querySelectorAll("input.filter").forEach(inp => inp.addEventListener("i
 
 /* ---------- tabs ---------- */
 const nav = document.getElementById("nav");
-nav.innerHTML = TABS.map(([id, t]) => `<a href="#${id}" data-id="${id}">${t}</a>`).join("");
+const PALETTE = {overview:"#6ea8ff", map:"#c8e05a", flows:"#ff8f6b", conc:"#b48cff", ffi:"#ff6b9a", hub:"#4fd1c5", rules:"#f6c453", tauri:"#7ee08a", data:"#5fb8ff", const:"#ffa94d", fail:"#ff6b6b", cmd:"#e57cff", weak:"#f6c453", gloss:"#9aa8c4"};
+document.querySelectorAll("section").forEach(sec => sec.style.setProperty("--sec", PALETTE[sec.id] || "#6ea8ff"));
+nav.innerHTML = TABS.map(([id, t]) => `<a href="#${id}" data-id="${id}" style="--tabc:${PALETTE[id]}"><span class="dot" style="background:${PALETTE[id]}"></span>${t}</a>`).join("");
 function show() {
   const id = (location.hash || "#overview").slice(1);
   const valid = TABS.some(t => t[0] === id) ? id : "overview";
